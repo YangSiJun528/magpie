@@ -55,10 +55,11 @@ query ArchiveThread($owner: String!, $name: String!, $number: Int!, $cursor: Str
     nameWithOwner isPrivate hasDiscussionsEnabled
     discussion(number: $number) {
       id number title url body createdAt author { login } category { id slug }
+      answer { id }
       comments(first: 100, after: $cursor) {
         totalCount
         nodes {
-          id body createdAt author { login } replyTo { id }
+          id url body createdAt author { login } replyTo { id }
           replies(first: 1) { totalCount }
         }
         pageInfo { hasNextPage endCursor }
@@ -79,7 +80,7 @@ query ArchiveReplies($id: ID!, $cursor: String) {
       }
       replies(first: 100, after: $cursor) {
         totalCount nodes {
-          id body createdAt author { login } replyTo { id }
+          id url body createdAt author { login } replyTo { id }
         }
         pageInfo { hasNextPage endCursor }
       }

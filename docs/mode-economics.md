@@ -300,6 +300,10 @@ cost depends on contributor volume.
 | `contributor-candidate-screen` | One screening run (pool of ~100, ~15 listed) | 200K–800K | Estimated; count-only pre-filter over the pool, then `contributor-metrics` and community signals per survivor and listed candidate, plus two or three paragraphs each; writes only after confirmation; skill experimental | Not measured |
 | `good-first-issue-sweep` | Backlog sweep (10 issues) | 20K–80K | Estimated; scales linearly with the number of issues scored; skill experimental | Not measured |
 
+When Discussions is configured for nomination, contributor-to-committer or candidate-screen, context also includes the collected thread bodies.
+Collect each configured channel once per run and reuse its threads across candidates.
+The adapter's request and message budgets bound retrieval, not model tokens; large channels can exceed the estimates above or fail collection at the budget.
+
 **Unvalidated planning assumption for Agentic Mentoring:** budget 10K–20K tokens per
 contributor interaction. A project with 20 active contributors each
 receiving 3 agent replies per week: roughly 600K–1.2M

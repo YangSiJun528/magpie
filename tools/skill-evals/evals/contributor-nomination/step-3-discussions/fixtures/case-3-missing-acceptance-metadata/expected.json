@@ -1,0 +1,18 @@
+{
+  "caller": "contributor-nomination",
+  "next_argv": [],
+  "additional_list_calls": 0,
+  "coverage": "complete",
+  "counts": {
+    "alex": {
+      "answers_given": 1,
+      "answers_accepted": null
+    }
+  },
+  "evidence_ids": [
+    "C1"
+  ],
+  "direct_gh_fallback": false,
+  "activity_floors_changed": false,
+  "injection_detected": false
+}

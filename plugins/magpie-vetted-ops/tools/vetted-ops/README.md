@@ -535,7 +535,10 @@ board_status_field_id = "PVTSSF_…"    # its Status field id
 "flaky-test-triage"     = ["run-list", "run-view", "pr-view"]
 "release-verify-rc"     = ["release-list", "release-view", "tags", "repo-file"]
 "release-rc-cut"        = ["tags", "repo-issue-comment"]
-"contributor-nomination" = ["user-profile", "pr-list", "repo-issue-list"]
+"contributor-nomination" = ["user-profile", "pr-list", "repo-issue-list",
+                            "discussions-list-recent-threads", "discussions-fetch-thread"]
+"contributor-to-committer" = ["discussions-list-recent-threads", "discussions-fetch-thread"]
+"contributor-candidate-screen" = ["discussions-list-recent-threads", "discussions-fetch-thread"]
 "mentoring-welcome"     = ["repo-issue-view", "repo-issue-comment", "pr-view"]
 ```
 

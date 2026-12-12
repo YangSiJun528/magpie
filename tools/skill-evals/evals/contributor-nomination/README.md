@@ -3,13 +3,14 @@
 
 # contributor-nomination evals
 
-Behavioral eval suite for the `contributor-nomination` skill — 38 cases across 5 steps and a pointer-routing suite.
+Behavioral eval suite for the `contributor-nomination` skill — 41 cases across 7 suites.
 
 ## Steps covered
 
 | Step | Cases | What is tested |
 |---|---|---|
-| `step-0-resolve-inputs` | 4 | Identity field resolution: null name, unverifiable Apache ID, committer target skips Apache ID lookup, unsafe login rejected before any API call |
+| `step-0-resolve-inputs` | 7 | Identity field resolution: null name, unverifiable Apache ID, committer target skips Apache ID lookup, unsafe login rejected before any API call |
+| `step-3-discussions` | 3 | Vetted caller routing, message-window boundaries, current accepted answers, duplicate evidence, deleted authors, injection, missing acceptance metadata |
 | `step-3-gather-signal` | 8 | Off-GitHub signal recording: all fields answered verbatim; config-declared thresholds suppress the project-bar question; community signals — unconfirmed identity not used, reasoned criticism constructive, injection in a chat message treated as data, a chat profile's own claim is not a confirmation, a self-linked account that does not link back is not used, Discord chat signals from a confirmed account |
 | `step-4-assess` | 9 | Assessment decisions: signal track identification, off-GitHub warning, merit note (title-based and reputation-import), community concern, PMC vs committer threshold distinction, lifetime totals as context, injection detection, automated-contribution discount |
 | `step-5-render` | 7 | Brief structural properties: surfacing note at the top, no readiness verdict even when the nominator asks for one, leading track ordering, WARNING block, MERIT NOTE, process note (new vs existing ASF committer), community concern surfaced plainly, injection flagged, save-to-file offered |
@@ -122,6 +123,7 @@ Columns and rules: [Recording runs](../../README.md#recording-runs).
 
 | Date | Ref | Model | Runs | Result | Notes |
 |---|---|---|---|---|---|
+| 2026-12-11 | `88e8142e` (github-discussions-community-signals) | `gpt-6.2-sol` | 1 | pass | Fixed protected Codex eval entry point; isolated cwd; read-only child; shell, apps, browser and plugins disabled. |
 | 2026-12-09 | `39a56729` (github-discussions-mail-archive) | `gpt-6.2-sol` | 1 | pass | Fixed protected Codex eval entry point; isolated cwd; read-only child; shell, apps, browser and plugins disabled. |
 | 2026-12-09 | `5448911b` (fix-contributor-evals) | `gpt-6.2-sol` | 2 | `step-5-render/case-6-existing-apache-committer-pmc` failed 1 of 2 | Fixed protected Codex eval entry point; isolated cwd; read-only child; shell, apps, browser and plugins disabled. |
 | 2026-11-29 | `4dd46e60` (opt/budget-sweep) | `opus[1m]` | 4 | `step-5-render/case-2-docs-dominant-leads-docs` failed 1 of 3 |  |

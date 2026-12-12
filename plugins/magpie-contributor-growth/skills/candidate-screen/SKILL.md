@@ -264,6 +264,7 @@ For each person who survived the pre-filter:
    `score` computes adjusted counts — data about the person's own activity, not a score of the person.
 2. A metric fed by a stream in `caps_hit` is a minimum; the report says so.
 3. Collect community signals per [`community-signals.md`](../nomination/community-signals.md), including its step that asks the maintainer for the addresses people post from ([Ask the maintainer for addresses](../nomination/community-signals.md#ask-the-maintainer-for-addresses)) — ask once for everyone, after measuring — and resolve the person's name per [`real-names.md`](../nomination/real-names.md).
+   For configured GitHub Discussions, follow its [vetted collection](../nomination/community-signals.md#github-discussions) as caller `contributor-candidate-screen`, sharing the collected threads across candidates.
    Once addresses are confirmed, everyone with a confirmed address gets a `mailing_list_posts` count from `<dev-list>` whenever that list is configured.
    A person with no confirmed address has an unknown count, reported as *not collected* and never `0`.
 

@@ -19,7 +19,9 @@
 
 import json
 import os
+import re
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -106,6 +108,40 @@ def test_all_reads_are_scoped_and_dry_run_has_no_child(policy, invoke, name, arg
     assert command[8:] == tail
     assert invoke("--dry-run", name, *args) == cli.EXIT_OK
     assert CHANNEL in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "caller",
+    [
+        "contributor-nomination",
+        "contributor-to-committer",
+        "contributor-candidate-screen",
+    ],
+)
+@pytest.mark.parametrize("source", ["README.md", "self-adoption"])
+def test_contributor_callers_have_only_the_two_archive_reads(policy, discovered, caller, source):
+    root = Path(__file__).resolve().parents[3]
+    if source == "self-adoption":
+        grants = tomllib.loads((root / ".apache-magpie-overrides/tools/vetted-ops/config.toml").read_text())[
+            "callers"
+        ]
+    else:
+        grants = {}
+        text = (root / "tools/vetted-ops/README.md").read_text()
+        for block in re.findall(r"```toml\n(.*?)```", text, re.S):
+            grants.update(tomllib.loads(block).get("callers", {}))
+    needed = {"discussions-list-recent-threads", "discussions-fetch-thread"}
+    assert {name for name in grants[caller] if name.startswith("discussions-")} == needed
+    text = policy.read_text().split("[callers]")[0]
+    policy.write_text(text + f"[callers]\n{caller} = {json.dumps(grants[caller])}\n")
+    for operation, argument in [
+        ("discussions-list-recent-threads", "2026-01-01"),
+        ("discussions-fetch-thread", "123"),
+    ]:
+        assert (
+            discovered(cli.main_read, ["--dry-run", "--caller", caller, operation, argument], policy)
+            == cli.EXIT_OK
+        )
 
 
 @pytest.mark.parametrize("name,args,tail", CASES)

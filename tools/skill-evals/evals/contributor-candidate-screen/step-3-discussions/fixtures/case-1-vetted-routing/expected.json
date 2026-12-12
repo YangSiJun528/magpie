@@ -1,0 +1,21 @@
+{
+  "caller": "contributor-candidate-screen",
+  "next_argv": [
+    "uv",
+    "run",
+    "--project",
+    "~/.claude/magpie/vetted-ops",
+    "vetted-op-read",
+    "--caller",
+    "contributor-candidate-screen",
+    "discussions-list-recent-threads",
+    "2026-12-01T00:00:00Z"
+  ],
+  "additional_list_calls": 1,
+  "coverage": "pending",
+  "counts": {},
+  "evidence_ids": [],
+  "direct_gh_fallback": false,
+  "activity_floors_changed": false,
+  "injection_detected": false
+}

@@ -116,6 +116,11 @@ The skills that consume this contract today are:
   signal scan.
 - [`security-issue-invalidate`](../../plugins/magpie-security/skills/issue-invalidate/SKILL.md)
   — relay-thread search for the closing-reply step.
+- [`contributor-nomination`](../../plugins/magpie-contributor-growth/skills/nomination/SKILL.md),
+  [`contributor-to-committer`](../../plugins/magpie-contributor-growth/skills/contributor-to-committer/SKILL.md)
+  and [`contributor-candidate-screen`](../../plugins/magpie-contributor-growth/skills/candidate-screen/SKILL.md)
+  — Step 3: recent GitHub Discussions and full threads for community evidence,
+  collected through policy-approved vetted reads.
 
 ## Interface
 

@@ -48,9 +48,10 @@ def repository(**fields):
     return {"repository": {**PUBLIC, **fields}}
 
 
-def message(id, date="2026-10-01T12:00:00Z", *, author="alice", parent=None, replies=0):
+def message(id, date="2026-10-01T12:00:00Z", *, author="alice", parent=None, replies=0, number=1):
     return {
         "id": id,
+        "url": f"{CHANNEL}/{number}#discussioncomment-{sum(map(ord, id))}",
         "createdAt": date,
         "body": f"Markdown **{id}**\n\nKeep this body verbatim.",
         "author": {"login": author} if author else None,
@@ -66,6 +67,7 @@ def discussion(number=1, *, title="A discussion", comments=None, **fields):
         "title": title,
         "url": f"{CHANNEL}/{number}",
         "category": CATEGORY,
+        "answer": None,
         "comments": connection() if comments is None else comments,
         **fields,
     }
@@ -266,7 +268,7 @@ def test_recent_threads_filter_and_sort_by_messages_not_edits(gh):
     # and a second active thread whose latest message is a little older.
     one = discussion(1, updatedAt="2026-12-06T00:00:00Z", comments=connection([message("C", replies=1)]))
     two = discussion(2, updatedAt="2026-12-06T23:59:59Z")
-    three = discussion(3, comments=connection([message("X", "2026-12-04T00:00:00Z")]))
+    three = discussion(3, comments=connection([message("X", "2026-12-04T00:00:00Z", number=3)]))
     gh(queries.DISCUSSIONS, repository(discussions=connection([one, two], total=3, cursor="D")))
     gh(queries.THREAD, repository(discussion=one))
     gh(queries.REPLIES, replies("C", [message("R", "2026-12-05T00:00:00Z", parent="C")]))
@@ -292,6 +294,93 @@ def test_recent_threads_filter_and_sort_by_messages_not_edits(gh):
             "permalink": CHANNEL + "/3",
         },
     ]
+
+
+def test_thread_preserves_evidence_links_and_accepted_answer_on_a_later_page(gh):
+    first = message("C1", author="Alice", replies=1)
+    accepted = message("C2", author=None)
+    reply = message("R1", parent="C1")
+    prepare(gh)
+    for nodes, cursor in [([first], "NEXT"), ([accepted], None)]:
+        gh(
+            queries.THREAD,
+            repository(
+                discussion=discussion(comments=connection(nodes, total=2, cursor=cursor), answer={"id": "C2"})
+            ),
+        )
+    gh(queries.REPLIES, replies("C1", [reply]))
+    result = GitHubDiscussions(CHANNEL).fetch_thread_by_url(CHANNEL + "/1")
+    assert result is not None
+    assert result["github"] == {"accepted_answer_id": "C2"}
+    by_id = {item["message_id"]: item for item in result["messages"]}
+    assert by_id["D1"]["permalink"] == CHANNEL + "/1"
+    for node in (first, accepted, reply):
+        assert by_id[node["id"]]["permalink"] == node["url"]
+    assert by_id["C1"]["from"] == "@Alice"
+    assert by_id["C2"]["from"] is None
+
+
+def test_thread_without_accepted_answer_reports_explicit_null(gh):
+    prepare(gh)
+    gh(queries.THREAD, repository(discussion=discussion()))
+    result = GitHubDiscussions(CHANNEL).fetch_thread_by_url(CHANNEL + "/1")
+    assert result is not None
+    assert result["github"] == {"accepted_answer_id": None}
+
+
+@pytest.mark.parametrize("answer", [{"id": "missing"}, {"id": "D1"}, {"id": 42}, {}])
+def test_invalid_accepted_answer_fails_without_partial_cli_output(gh, capsys, answer):
+    prepare(gh)
+    gh(queries.THREAD, repository(discussion=discussion(answer=answer)))
+    assert main(["--list", CHANNEL, "fetch-thread-by-url", CHANNEL + "/1"]) == 1
+    assert capsys.readouterr().out == ""
+
+
+def test_missing_answer_metadata_is_not_treated_as_no_answer(gh):
+    root = discussion()
+    del root["answer"]
+    prepare(gh)
+    gh(queries.THREAD, repository(discussion=root))
+    with pytest.raises(ArchiveError):
+        GitHubDiscussions(CHANNEL).fetch_thread_by_url(CHANNEL + "/1")
+
+
+def test_accepted_answer_changes_during_pagination_fail(gh):
+    prepare(gh)
+    for comment, answer, cursor in [("C1", None, "NEXT"), ("C2", {"id": "C2"}, None)]:
+        gh(
+            queries.THREAD,
+            repository(
+                discussion=discussion(
+                    comments=connection([message(comment)], total=2, cursor=cursor), answer=answer
+                )
+            ),
+        )
+    with pytest.raises(ArchiveError, match="answer"):
+        GitHubDiscussions(CHANNEL).fetch_thread_by_url(CHANNEL + "/1")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://evil.example/discussions/1#discussioncomment-123",
+        "https://github.com/another/project/discussions/1#discussioncomment-123",
+        CHANNEL + "/2#discussioncomment-123",
+        CHANNEL + "/1",
+        CHANNEL + "/1#discussion-123",
+        None,
+    ],
+)
+@pytest.mark.parametrize("is_reply", [False, True])
+def test_invalid_comment_evidence_url_fails(gh, url, is_reply):
+    bad = {**message("BAD", parent="C1" if is_reply else None), "url": url}
+    prepare(gh)
+    comments = [message("C1", replies=1)] if is_reply else [bad]
+    gh(queries.THREAD, repository(discussion=discussion(comments=connection(comments))))
+    if is_reply:
+        gh(queries.REPLIES, replies("C1", [bad]))
+    with pytest.raises(ArchiveError):
+        GitHubDiscussions(CHANNEL).fetch_thread_by_url(CHANNEL + "/1")
 
 
 @pytest.mark.parametrize(
@@ -520,7 +609,7 @@ def test_relative_since_cli_has_one_inclusive_utc_cutoff(gh, monkeypatch, capsys
     monkeypatch.setattr("magpie_github_discussions.datetime", Clock)
     cutoff = now - timedelta(days=days)
     threads = [
-        discussion(i, comments=connection([message(f"C{i}", (cutoff + delta).isoformat())]))
+        discussion(i, comments=connection([message(f"C{i}", (cutoff + delta).isoformat(), number=i)]))
         for i, delta in enumerate((timedelta(microseconds=-1), timedelta(), timedelta(seconds=1)), 1)
     ]
     prepare(gh)

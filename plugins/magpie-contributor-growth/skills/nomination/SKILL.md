@@ -22,7 +22,7 @@ when_to_use: |
   or issue, or when no contributor handle is given.
 argument-hint: "<github-handle>[:committer|pmc]... [window:Nm] [target:committer|pmc] [details:names|summary|links|full] [discuss:single|per-candidate]"
 capability: capability:stats
-surface_hash: sha256:27a90529f978d235
+surface_hash: sha256:69a6a3d4bc8da998
 license: Apache-2.0
 ---
 
@@ -363,6 +363,7 @@ Surface a warning if any stream is in `caps_hit` — the maintainer should know 
 (required — do not skip)
 
 Collect community signals per [`community-signals.md`](community-signals.md) (mailing list, release testing, chat help, discussions; confirmed identities per [§ Identity](community-signals.md#identity)).
+For configured GitHub Discussions, follow its [vetted collection](community-signals.md#github-discussions) as caller `contributor-nomination`.
 Show collected rows and indicator to the nominator for confirmation.
 
 Optionally, before asking: when requested, run [`contributor-identity-map`](../identity-map/SKILL.md) for `<login>` in `context:nomination`.

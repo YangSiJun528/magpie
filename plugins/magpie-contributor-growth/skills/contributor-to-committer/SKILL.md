@@ -355,6 +355,7 @@ This step reduces counts; it never ends the run.
 ## Step 3 — Gather off-GitHub signal
 
 Collect community signals per [`community-signals.md`](../nomination/community-signals.md) and record the `dev-list` rows (threads started plus replies) as `mailing_list_posts`, the community items, and the community indicator for the brief; the indicator is shown on its own and never feeds a comparison.
+For configured GitHub Discussions, follow its [vetted collection](../nomination/community-signals.md#github-discussions) as caller `contributor-to-committer`.
 
 Ask the maintainer once for off-GitHub contributions the contributor
 is known for. Do not ask the contributor — committer path tracking is

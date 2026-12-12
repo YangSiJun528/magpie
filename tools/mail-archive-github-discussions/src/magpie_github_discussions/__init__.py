@@ -370,18 +370,24 @@ class _Reader:
             )
         )
 
-    def message(self, node: dict[str, Any], parent: str | None) -> dict[str, Any]:
+    def message(self, node: dict[str, Any], parent: str | None, number: int) -> dict[str, Any]:
         if self.messages >= self.adapter.max_messages:
             raise ArchiveError("Message budget exhausted; no complete result is available")
         self.messages += 1
         author = node.get("author")
         handle = f"@{_identifier(_object(author).get('login'))}" if author is not None else None
+        url = _string(node.get("url"))
+        if self.adapter._number(url) != number or (
+            parent is not None and not re.search(r"#discussioncomment-[0-9]+$", url)
+        ):
+            raise ArchiveError("GitHub returned an unexpected message URL")
         return {
             "message_id": _identifier(node.get("id")),
             "from": handle,
             "date": _time(_string(node.get("createdAt"))).isoformat().replace("+00:00", "Z"),
             "body": _string(node.get("body")),
             "in_reply_to": parent,
+            "permalink": url,
         }
 
     def thread(self, number: int) -> dict[str, Any]:
@@ -396,16 +402,20 @@ class _Reader:
                 raise ArchiveError("GitHub returned the wrong discussion")
             if root and discussion.get("id") != root["id"]:
                 raise ArchiveError("Discussion changed identity during pagination")
+            if "answer" not in discussion:
+                raise ArchiveError("GitHub omitted accepted answer information")
+            if root and discussion["answer"] != root["answer"]:
+                raise ArchiveError("Accepted answer changed during pagination; retry the read")
             if not root:
                 root.update(discussion)
             return _object(discussion.get("comments"))
 
         comments = list(_pages(comments_page))
-        messages = [self.message(root, None)]
+        messages = [self.message(root, None, number)]
         for comment in comments:
             if comment.get("replyTo") is not None:
                 raise ArchiveError("GitHub returned a reply as a top-level comment")
-            messages.append(self.message(comment, root["id"]))
+            messages.append(self.message(comment, root["id"], number))
             expected = _count(_object(comment.get("replies")).get("totalCount"))
             if not expected:
                 continue
@@ -427,7 +437,7 @@ class _Reader:
 
             for reply in _pages(replies_page):
                 parent_id = _identifier(_object(reply.get("replyTo")).get("id"))
-                messages.append(self.message(reply, parent_id))
+                messages.append(self.message(reply, parent_id, number))
         ids = {message["message_id"] for message in messages}
         if len(ids) != len(messages) or any(
             message["in_reply_to"] is not None
@@ -435,6 +445,10 @@ class _Reader:
             for message in messages
         ):
             raise ArchiveError("GitHub returned duplicate messages or missing reply parents")
+        answer = root["answer"]
+        answer_id = _identifier(_object(answer).get("id")) if answer is not None else None
+        if answer_id is not None and answer_id not in ids - {root["id"]}:
+            raise ArchiveError("GitHub returned an accepted answer outside the discussion comments")
         messages.sort(key=lambda message: (_time(message["date"]), message["message_id"]))
         result = {
             "thread_id": root["id"],
@@ -442,5 +456,6 @@ class _Reader:
             "subject": _string(root.get("title")),
             "messages": messages,
             "participant_handles": sorted({message["from"] for message in messages if message["from"]}),
+            "github": {"accepted_answer_id": answer_id},
         }
         return result

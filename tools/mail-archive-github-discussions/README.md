@@ -181,7 +181,14 @@ Each message has `message_id`, `from`, `date`, `body` and `in_reply_to`:
 - `date` is the message's creation timestamp normalized to UTC, not its edit time.
 - `body` preserves the original Markdown, including empty bodies.
 - `in_reply_to` is `null` for the root, the root ID for top-level comments, or the API's parent comment ID for replies.
+- `permalink` is the API-provided URL of that message, checked against the same repository and discussion.
 - `participant_handles` is the sorted set of known `@login` senders; unavailable authors are omitted.
+
+The GitHub-specific thread field `github.accepted_answer_id` is the message ID of the currently chosen answer, or `null` when no answer is chosen.
+It references a comment returned in `messages`; a missing answer or an answer change detected across comment pages fails the read.
+These additional fields preserve the common contract and let consumers retain linked answer evidence without a separate GraphQL query.
+Match authors by confirmed login case-insensitively and apply the reporting window to each message's `date`.
+An answer's current selection does not establish when it was selected; the adapter does not provide answer-selection history.
 
 Recent-thread summaries contain `thread_id`, `subject`, `first_message_date`, `last_message_date`, `message_count` and `permalink`.
 Counts include the root and all comments/replies.

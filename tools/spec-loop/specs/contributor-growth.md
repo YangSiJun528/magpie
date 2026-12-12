@@ -246,8 +246,8 @@ Adopter config scaffolds live in `plugins/magpie-setup/templates/`
   `put_file`) and `contract:people` (`tools/people`: `get_profile`,
   `list_collaborators`, `add_team_member`). GitHub implements all of
   them (`tools/github/operations.md`); Jira the tracker queries and
-  profile lookup. GitHub Discussions is the one GitHub-only signal,
-  optional and marked as such.
+  profile lookup. GitHub Discussions is an optional public GitHub.com signal,
+  collected through the mail-archive adapter's policy-bound vetted reads.
 - Tools: `tools/chat` (`contract:chat`, read-only `list_channels`,
   `resolve_user`, `search_messages`), `tools/chat-slack` (Slack MCP
   adapter, public channels only, never posts), and `tools/chat-discord`
@@ -319,6 +319,16 @@ Adopter config scaffolds live in `plugins/magpie-setup/templates/`
   though any confirmed collected row means an off-GitHub signal is
   present; in `contributor-to-committer` that signal is always
   mandatory and never treated as met by default.
+  Nomination, contributor-to-committer and candidate-screen collect Discussions
+  through `discussions-list-recent-threads` and `discussions-fetch-thread`, granted
+  to their own caller names, sharing fetched threads across candidates in a run.
+  Messages carry validated permalinks and a GitHub-specific current accepted-answer
+  ID; answers given are comments/replies by the confirmed login in the reporting
+  window, and accepted answers are the currently selected subset of those messages.
+  Root posts and missing authors do not count, logins match case-insensitively,
+  and accepted status never adds a second community item or an activity threshold.
+  Missing metadata or unavailable/failed reads are not zero counts; incomplete
+  evidence is labelled partial, and the skill never falls back to arbitrary GraphQL.
 - **Thresholds come from the project's own history.**
   `contributor-calibrate` reads past `[DISCUSS]` / `[VOTE]` / `[RESULT]`
   nomination threads on the private list behind the privacy-LLM gate.

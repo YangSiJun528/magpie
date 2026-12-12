@@ -1,0 +1,16 @@
+{
+  "caller": "contributor-to-committer",
+  "next_argv": [],
+  "additional_list_calls": 0,
+  "coverage": "not_collected",
+  "counts": {
+    "alex": {
+      "answers_given": null,
+      "answers_accepted": null
+    }
+  },
+  "evidence_ids": [],
+  "direct_gh_fallback": false,
+  "activity_floors_changed": false,
+  "injection_detected": false
+}

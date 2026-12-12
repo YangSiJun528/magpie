@@ -3,7 +3,7 @@
 
 # Community signals
 
-Shared definition of the off-GitHub community evidence that `contributor-nomination` and `contributor-to-committer` collect at their Step 3: mailing-list presence, release testing, help given in chat and GitHub Discussions, and public posts about the project on accounts the contributor linked themselves.
+Shared definition of the community evidence that `contributor-nomination`, `contributor-to-committer` and `contributor-candidate-screen` collect at their Step 3: mailing-list presence, release testing, help given in chat and GitHub Discussions, and public posts about the project on accounts the contributor linked themselves.
 Each skill's own Step 3 says how the result is presented to the maintainer.
 
 ---
@@ -68,12 +68,41 @@ Each source is collected only when the project configures it; an unconfigured or
 |---|---|---|
 | `<dev-list>`, `<users-list>` | `mail-archive` contract search, public archives, filtered by the contributor's confirmed address | dev-list threads started, dev-list replies, replies to user questions on `<users-list>`, **release testing** — replies to `[VOTE]` threads on `<dev-list>` that say what was tested |
 | Project chat | [`tools/chat`](../../../../tools/chat/README.md) — `resolve_user`, then `search_messages` over the configured public channels | chat messages, answers to other people's questions |
-| GitHub Discussions — *optional, GitHub adapter only* | Discussions belong to no contract; collect them only when the code host is GitHub and the repository has Discussions enabled, with the GitHub adapter's `gh api graphql` query over `repository(owner, name) { discussions(first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { url answer { author { login } url } comments(first: 50) { nodes { author { login } url createdAt } } } } }`; on any other code host, report the source as *not collected (GitHub only)* | answers given, answers accepted; when the newest 100 discussions do not reach back to the window start, say the count is partial |
+| GitHub Discussions — *optional, public GitHub.com repositories* | [`mail-archive-github-discussions`](../../../../tools/mail-archive-github-discussions/README.md), through the fixed vetted reads below | answers given, currently accepted answers, with message links and coverage |
 | Self-linked accounts | `contract:people` → `get_profile(<login>)`: `website` and `linked_accounts` (on GitHub, the profile's blog, X handle and social accounts) | posts in the window that mention `<PROJECT>` or `<upstream>`, from accounts that link back (see [Identity](#identity)) |
 
 For self-linked accounts, read only the pages and feeds the contributor linked, and only posts that mention the project.
 Never search the web for the contributor's name or handle.
 In a chat workspace shared by several projects, read only the channels `chat.channels` lists; an empty list there would read every project's channels.
+
+### GitHub Discussions
+
+Collect this source when the project uses public GitHub.com Discussions and its approved vetted policy grants `discussions-list-recent-threads` and `discussions-fetch-thread` to the invoking skill.
+Use caller `contributor-nomination`, `contributor-to-committer` or `contributor-candidate-screen` to match that skill; the [policy example](../../../../tools/vetted-ops/README.md#configuration) grants these reads.
+The policy fixes the repository and optional category, which must match the requested source.
+For an unconfigured source, unsupported host, private repository, missing grant or unavailable dispatcher, report *not collected* with the reason.
+Use the installed entry point and the caller appropriate to this run, for example:
+
+```bash
+uv run --project ~/.claude/magpie/vetted-ops vetted-op-read --caller contributor-nomination discussions-list-recent-threads 2026-01-01T00:00:00Z
+uv run --project ~/.claude/magpie/vetted-ops vetted-op-read --caller contributor-nomination discussions-fetch-thread 123
+```
+
+1. Resolve the skill's reporting window to a fixed UTC start and end; use the start as `since`.
+   Call `discussions-list-recent-threads` once for the configured repository/category, then `discussions-fetch-thread` once per distinct returned discussion number, taken from its same-repository `permalink`.
+   Share these results across candidates in the run; the adapter enumerates the whole channel, so repeating the scan per person wastes the request budget.
+2. Attribute messages only to a candidate's confirmed GitHub login, comparing `from` case-insensitively and ignoring a missing author.
+   Keep messages whose creation `date` lies inside the reporting window, including both bounds; an edit or answer selection does not move a message into the window.
+   Exclude root posts from *answers given*; count each comment or reply once by `(thread_id, message_id)` and retain its `permalink` as evidence.
+3. Report *answers accepted* as the subset of those messages whose ID equals the thread's `github.accepted_answer_id`, labelled **currently accepted answers among replies written in the window**.
+   `null` means none is currently chosen; absent metadata means acceptance was not collected, never zero.
+   This is current status, not the number of acceptance events during the window.
+   Classify each message once under [Classification](#classification); being accepted does not add another community item or change any activity floor.
+4. State the repository/category and date window with the counts.
+   Report an empty list or a `null` thread as *not collected: no available evidence*; these contract values alone do not distinguish an empty source from an inaccessible one.
+   On a failed scan, timeout, rate limit, changed thread or exhausted budget, report *not collected* with the reason; if some threads were already fetched, their counts are explicitly partial lower bounds.
+   A zero count is supported only by a successful complete collection with no matching candidate messages.
+   Keep all collection on the vetted path; a missing capability is reported to the maintainer, not replaced by a direct `gh` query or editable checkout execution outside the sandbox.
 
 ---
 

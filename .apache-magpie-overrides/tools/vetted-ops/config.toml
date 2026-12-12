@@ -354,7 +354,10 @@ pmcs = ["magpie"]
 ]
 # Read-only callers (tools/vetted-ops/README.md example). Reads run through
 # `vetted-op-read` and never prompt.
-"contributor-nomination" = ["user-profile", "pr-list", "repo-issue-list"]
+"contributor-nomination" = ["user-profile", "pr-list", "repo-issue-list",
+                            "discussions-list-recent-threads", "discussions-fetch-thread"]
+"contributor-to-committer" = ["discussions-list-recent-threads", "discussions-fetch-thread"]
+"contributor-candidate-screen" = ["discussions-list-recent-threads", "discussions-fetch-thread"]
 "dependency-vulnerability-audit" = ["osv-query-package", "osv-query-commit", "osv-query-batch"]
 "flaky-test-triage" = ["run-list", "run-view", "pr-view"]
 "issue-backlog-stats" = ["repo-issue-list"]
