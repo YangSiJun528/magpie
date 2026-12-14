@@ -113,6 +113,7 @@ repos:
     hooks:
       - id: check-merge-conflict
         name: Check that merge conflicts are not being committed
+        args: [--assume-in-merge]
       - id: detect-private-key
         name: Detect if private key is added to the repository
       # The next three hooks are *fixers*: they open every matched file
