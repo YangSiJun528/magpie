@@ -51,7 +51,10 @@ jobs:
           machine = os.environ['MACHINE']
           start = time.perf_counter()
           subprocess.run(['prek', 'prepare-hooks', 'shellcheck'], check=True)
-          print(f'RESULT {machine} setup={time.perf_counter() - start:.3f}s', flush=True)
+          setup = time.perf_counter() - start
+          print(f'RESULT {machine} setup={setup:.3f}s', flush=True)
+          rows = [f'### {machine}', f'First hook install took {setup:.3f}s.', '',
+                  '| Scope | Hook | Median added time (5 pairs) |', '|---|---|---:|']
 
           def measure(enabled, flags, expected):
               cmd = ['prek', 'run', 'check-merge-conflict']
@@ -84,5 +87,9 @@ jobs:
                   delta = times[True] - times[False]
                   samples.append(delta)
                   print(f'{scope} off={times[False]:.3f}s on={times[True]:.3f}s diff={delta:.3f}s', flush=True)
-              print(f'RESULT {machine} {scope} {expected} median={statistics.median(samples):.3f}s', flush=True)
+              median = statistics.median(samples)
+              print(f'RESULT {machine} {scope} {expected} median={median:.3f}s', flush=True)
+              rows.append(f'| {scope} | {expected} | {median:.3f}s |')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              print(*rows, sep='\n', file=summary)
           PY
