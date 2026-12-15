@@ -638,6 +638,7 @@ PY
     # (it needs ${=var}), whereas bash does. Build an array either way.
     local -a allow_list
     if [[ -n "${ZSH_VERSION-}" ]]; then
+      # shellcheck disable=SC2206
       allow_list=(${=allowed_env_vars})
     else
       # shellcheck disable=SC2206

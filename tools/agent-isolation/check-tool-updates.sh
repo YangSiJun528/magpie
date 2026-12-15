@@ -69,6 +69,8 @@ now_epoch=$(date -u +%s)
 # writable, so the install fetches apache/magpie's launcher and installs it only
 # when it matches this checkout's copy.
 LAUNCHER_COPY="${HERE}/../../plugins/magpie-setup/launcher/magpie-python"
+# Print the command literally for the operator to run.
+# shellcheck disable=SC2016
 command -v magpie-python >/dev/null 2>&1 || { printf 'check-tool-updates: the Magpie launcher (magpie-python) is not installed. Run these in your own terminal, then retry:\n    uv python install 3.14\n    t=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/apache/magpie/main/plugins/magpie-setup/launcher/magpie-python -o "$t" && cmp "$t" "%s" && install -m 0755 "$t" ~/.local/bin/magpie-python\n' "$LAUNCHER_COPY" >&2; exit 2; }
 
 # ---------------------------------------------------------------------

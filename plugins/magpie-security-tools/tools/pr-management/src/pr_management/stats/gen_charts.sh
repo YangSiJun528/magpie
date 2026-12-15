@@ -24,8 +24,9 @@ set -u
 # plot box
 X0=55; X1=585; YT=25; YB=185
 # default x positions for up to 5 points (override XS / XLABELS as needed)
-XS=(${XS[@]:-55 188 320 452 585})
-XLABELS=(${XLABELS[@]:-})
+if [[ -z ${XS[*]:-} ]]; then
+  XS=(55 188 320 452 585)
+fi
 
 chart() {
   local ymax="$1" title="$2"; shift 2
@@ -37,7 +38,7 @@ chart() {
     yv=$(awk -v m="$ymax" -v i="$i" 'BEGIN{printf "%d", m*i/4}')
     yp=$(awk -v t="$YT" -v b="$YB" -v i="$i" 'BEGIN{printf "%.1f", b-(b-t)*i/4}')
     echo "<line x1=\"$X0\" y1=\"$yp\" x2=\"$X1\" y2=\"$yp\" stroke=\"#21262d\"/>"
-    echo "<text x=\"48\" y=\"$(awk -v y=$yp 'BEGIN{print y+4}')\" fill=\"#8b949e\" font-size=\"10\" text-anchor=\"end\">$yv</text>"
+    echo "<text x=\"48\" y=\"$(awk -v y="$yp" 'BEGIN{print y+4}')\" fill=\"#8b949e\" font-size=\"10\" text-anchor=\"end\">$yv</text>"
   done
   # x labels
   for i in $(seq 0 $((n-1))); do
@@ -57,7 +58,7 @@ chart() {
     for i in $(seq 0 $((n-1))); do
       yp=$(awk -v t="$YT" -v b="$YB" -v m="$ymax" -v v="${va[$i]}" 'BEGIN{printf "%.1f", b-(b-t)*v/m}')
       echo "<circle cx=\"${XS[$i]}\" cy=\"$yp\" r=\"3\" fill=\"$color\"/>"
-      echo "<text x=\"${XS[$i]}\" y=\"$(awk -v y=$yp 'BEGIN{print y-7}')\" fill=\"$color\" font-size=\"9\" text-anchor=\"middle\">${va[$i]}</text>"
+      echo "<text x=\"${XS[$i]}\" y=\"$(awk -v y="$yp" 'BEGIN{print y-7}')\" fill=\"$color\" font-size=\"9\" text-anchor=\"middle\">${va[$i]}</text>"
     done
   done
   echo "</svg>"

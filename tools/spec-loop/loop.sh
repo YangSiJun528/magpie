@@ -331,13 +331,12 @@ open_pr_context() {
     fi
 
     local prs
-    prs="$(gh pr list \
+    if ! prs="$(gh pr list \
         --state open \
         --limit "$PR_LIMIT" \
         --json number,title,headRefName,baseRefName,url,isDraft \
         --template '{{range .}}- #{{.number}} {{.title}} ({{.headRefName}} -> {{.baseRefName}}){{if .isDraft}} [draft]{{end}} {{.url}}{{"\n"}}{{end}}' \
-        2>/dev/null)"
-    if [ $? -ne 0 ]; then
+        2>/dev/null)"; then
         echo "- unavailable: gh pr list failed. Check GitHub authentication or network access."
     elif [ -z "$prs" ]; then
         echo "- No open pull requests found."
@@ -498,7 +497,11 @@ while true; do
         # loop without making progress. Prefer the working-tree plan (so
         # local edits count); fall back to the control branch ($TOOLING_REF)
         # if the tree is on a base (e.g. main) that lacks the spec-loop tooling.
-        PLAN_LINES=$( { [ -f "$PLAN" ] && cat "$PLAN" || git show "$TOOLING_REF:$PLAN" 2>/dev/null; } | wc -l )
+        PLAN_LINES=$( {
+            if [ ! -f "$PLAN" ] || ! cat "$PLAN"; then
+                git show "$TOOLING_REF:$PLAN" 2>/dev/null
+            fi
+        } | wc -l )
         if [ "$PLAN_LINES" -le "$PLAN_CONSOLIDATE_THRESHOLD" ]; then
             CONSOLIDATE_TRIED=false
         elif [ "$CONSOLIDATE_TRIED" = false ]; then

@@ -346,7 +346,7 @@ if git_dir=$(git -C "$cwd" rev-parse --git-dir 2>/dev/null); then
     fi
 
     ahead_behind=""
-    if upstream=$(git -C "$cwd" rev-parse --abbrev-ref "@{u}" 2>/dev/null); then
+    if git -C "$cwd" rev-parse --abbrev-ref "@{u}" >/dev/null 2>&1; then
         if counts=$(git -C "$cwd" rev-list --left-right --count "HEAD...@{u}" 2>/dev/null); then
             ahead=$(printf '%s' "$counts" | awk '{print $1}')
             behind=$(printf '%s' "$counts" | awk '{print $2}')

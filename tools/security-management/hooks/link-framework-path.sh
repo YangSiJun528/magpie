@@ -92,7 +92,7 @@ trusted_link() {
   no_opt_out "$1" && return 1
   IFS=: read -r -a entries <<<"${MAGPIE_TRUSTED_SYMLINK_DIRS:-}"
   for entry in "${entries[@]}"; do
-    case "$entry" in "~/"*) entry="$HOME/${entry#"~/"}" ;; esac
+    case "$entry" in \~/*) entry="$HOME/${entry#"~/"}" ;; esac
     entry="${entry%/}"
     [ -n "$entry" ] && [ "$entry" = "$1" ] && return 0
   done
@@ -131,7 +131,7 @@ safe_dirs() {
 # sessions can race on one link, so it retries a few times before reporting.
 point() {
   local attempt
-  for attempt in 1 2 3 4 5; do
+  for ((attempt = 0; attempt < 5; attempt++)); do
     unsafe_parent "$(dirname "$2")" && return 1
     ln -sfn "$1" "$2" 2>/dev/null && return 0
     [ -L "$2" ] && [ "$(readlink "$2")" = "$1" ] && return 0

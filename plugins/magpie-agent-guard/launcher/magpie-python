@@ -190,6 +190,8 @@ for line in $listed; do
     skipped="$skipped $real"
     continue
   fi
+  # The first usable interpreter replaces the launcher.
+  # shellcheck disable=SC2093
   exec "$real" ${safe:+"$safe"} "$@"
 done
 IFS=$_ifs

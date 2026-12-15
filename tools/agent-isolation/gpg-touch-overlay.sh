@@ -804,8 +804,12 @@ wrap() {
     # key: straight through, no watcher, no display probe.
     local signer=""
     case "${program##*/}" in
-        ssh-keygen) [[ ${1:-} == -Y && ${2:-} == sign ]] && signer=1 || exec "$real" "$@" ;;
-        gpg|gpg2)   [[ " $* " == *" -bsau "* ]] && signer=1 || exec "$real" "$@" ;;
+        ssh-keygen)
+            [[ ${1:-} == -Y && ${2:-} == sign ]] || exec "$real" "$@"
+            signer=1 ;;
+        gpg|gpg2)
+            [[ " $* " == *" -bsau "* ]] || exec "$real" "$@"
+            signer=1 ;;
     esac
 
     # Inside an agent session the hook is usually in charge: it armed a
@@ -879,6 +883,7 @@ wrap() {
         # A new foreground shell publishes its own pid; exec preserves it.
         # The wrapper remains the lifetime owner and keeps stdin attached.
         # Publication failure must never prevent the signer from running.
+        # shellcheck disable=SC2016
         "$BASH" -c 'set -C; printf "%s\n" "$$" 2>/dev/null >"$1" || :; set +C; shift; exec "$@"' \
             _ "$CONTEXT_DIR/$id.signer" "$real" "$@" || status=$?
     else

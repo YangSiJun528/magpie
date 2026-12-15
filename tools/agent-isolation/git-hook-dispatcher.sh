@@ -147,7 +147,7 @@ if [ -z "${SANDBOX_RUNTIME:-}" ]; then
   for _entry in $hook_manager_homes; do
     _var="${_entry%%=*}"
     case "${!_var:-}" in
-      ""|"~/.cache"|"~/.cache/"*|"$HOME/.cache"|"$HOME/.cache/"*)
+      ""|\~/.cache|\~/.cache/*|"$HOME/.cache"|"$HOME/.cache/"*)
         export "$_var=$HOME/.local/share/${_entry#*=}"
         ;;
     esac
@@ -158,7 +158,7 @@ if [ -z "${SANDBOX_RUNTIME:-}" ]; then
   # escape. Same rule: a host-only cache root
   # unless the operator chose one outside ~/.cache.
   case "${XDG_CACHE_HOME:-}" in
-    ""|"~/.cache"|"~/.cache/"*|"$HOME/.cache"|"$HOME/.cache/"*)
+    ""|\~/.cache|\~/.cache/*|"$HOME/.cache"|"$HOME/.cache/"*)
       export XDG_CACHE_HOME="$HOME/.local/share/prek-host/cache"
       ;;
   esac
@@ -174,7 +174,7 @@ if [ -z "${SANDBOX_RUNTIME:-}" ]; then
   _pnpm_dropped=
   for _var in PNPM_HOME npm_config_cache_dir npm_config_state_dir npm_config_store_dir; do
     case "${!_var:-}" in
-      "~/.local/share/pnpm-sandbox/"*|"$HOME/.local/share/pnpm-sandbox/"*)
+      \~/.local/share/pnpm-sandbox/*|"$HOME/.local/share/pnpm-sandbox/"*)
         unset "$_var"
         _pnpm_dropped=1
         ;;

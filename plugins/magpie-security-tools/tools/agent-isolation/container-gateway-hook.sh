@@ -357,7 +357,7 @@ normalize_entry() {
         */../*|*/..|../*|..) forms=("/") ;;  # not folded: refuse everything
         //*) forms=("/${entry#//}") ;;
         "~") forms=("$HOME") ;;
-        "~/"*) forms=("$HOME/${entry#\~/}") ;;
+        \~/*) forms=("$HOME/${entry#\~/}") ;;
         /*) forms=("$entry"); for b in "${bases[@]}"; do forms+=("$b$entry"); done ;;
         *) forms=(); for b in "${bases[@]}"; do forms+=("$b/${entry#./}"); done ;;
     esac
