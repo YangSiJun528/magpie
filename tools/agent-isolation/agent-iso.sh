@@ -634,14 +634,14 @@ PY
   # Example (Linux keyring): AGENT_ISO_ALLOW=DBUS_SESSION_BUS_ADDRESS agent-iso agy
   local allowed_env_vars="${AGENT_ISO_ALLOW-${CLAUDE_ISO_ALLOW-}}"
   if [[ -n "$allowed_env_vars" ]]; then
-    # Word-split portably: zsh doesn't split unquoted parameters by default
-    # (it needs ${=var}), whereas bash does. Build an array either way.
+    # Split on whitespace without expanding filenames.
     local -a allow_list
     if [[ -n "${ZSH_VERSION-}" ]]; then
+      # shellcheck disable=SC2206
       allow_list=(${=allowed_env_vars})
     else
-      # shellcheck disable=SC2206
-      allow_list=($allowed_env_vars)
+      # read consumes one line, so treat embedded newlines as spaces.
+      IFS=$' \t\n' read -r -a allow_list <<< "${allowed_env_vars//$'\n'/ }"
     fi
     for var in "${allow_list[@]}"; do
       if [[ ! "$var" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]; then

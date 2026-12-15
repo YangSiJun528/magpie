@@ -106,7 +106,7 @@ action="${1:-reset}"
 
 find_tty_dev() {
   local pid=${PPID:-$$} t i
-  for i in 1 2 3 4 5 6 7 8; do
+  for ((i = 0; i < 8; i++)); do
     [ -z "$pid" ] || [ "$pid" = "0" ] || [ "$pid" = "1" ] && break
     t=$(ps -o tty= -p "$pid" 2>/dev/null | tr -d ' ')
     # macOS reports ptys as "ttys003"; Linux (terminator/VTE, xterm, …) reports
@@ -200,7 +200,7 @@ case "$action" in
     transcript=$(printf '%s' "$payload" \
       | sed -n 's/.*"transcript_path"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
       | head -n1)
-    case "$transcript" in "~/"*) transcript="$HOME/${transcript#\~/}" ;; esac
+    case "$transcript" in \~/*) transcript="$HOME/${transcript#\~/}" ;; esac
     case "$(classify_last_message "$transcript")" in
       wait) set_wait ;;
       *)    set_reset ;;

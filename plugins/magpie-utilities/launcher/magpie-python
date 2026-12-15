@@ -188,9 +188,9 @@ for line in $listed; do
   real=$(realpath "$path" 2>/dev/null) || continue
   if _sandbox_writable "$real"; then
     skipped="$skipped $real"
-    continue
+  else
+    exec "$real" ${safe:+"$safe"} "$@"
   fi
-  exec "$real" ${safe:+"$safe"} "$@"
 done
 IFS=$_ifs
 

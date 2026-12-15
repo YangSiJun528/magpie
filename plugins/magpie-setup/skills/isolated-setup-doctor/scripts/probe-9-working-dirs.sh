@@ -53,7 +53,7 @@ $(jq -r '.permissions.additionalDirectories[]? // empty' "$file" 2>/dev/null)"
   while IFS= read -r entry; do
     [ -n "$entry" ] || continue
     case "$entry" in
-      "~" | "~/"*) entry="$HOME${entry#\~}" ;;
+      "~" | \~/*) entry="$HOME${entry#\~}" ;;
     esac
     root="${entry%/}"
     case "$magpie_dir/" in

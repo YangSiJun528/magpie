@@ -508,5 +508,7 @@ spec_loop_launch_agent() {
             ${model_args[@]+"${model_args[@]}"} \
             ${claude_effort_args[@]+"${claude_effort_args[@]}"} < "$prompt_file" &
     fi
+    # The caller waits for the agent after sourcing this library.
+    # shellcheck disable=SC2034
     SPEC_LOOP_AGENT_PID=$!
 }

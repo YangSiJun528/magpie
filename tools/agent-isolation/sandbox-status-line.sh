@@ -346,14 +346,11 @@ if git_dir=$(git -C "$cwd" rev-parse --git-dir 2>/dev/null); then
     fi
 
     ahead_behind=""
-    if upstream=$(git -C "$cwd" rev-parse --abbrev-ref "@{u}" 2>/dev/null); then
-        if counts=$(git -C "$cwd" rev-list --left-right --count "HEAD...@{u}" 2>/dev/null); then
-            ahead=$(printf '%s' "$counts" | awk '{print $1}')
-            behind=$(printf '%s' "$counts" | awk '{print $2}')
-            [ "${ahead:-0}" -gt 0 ] 2>/dev/null && ahead_behind="+$ahead"
-            [ "${behind:-0}" -gt 0 ] 2>/dev/null && ahead_behind="${ahead_behind}-$behind"
-            [ -n "$ahead_behind" ] && ahead_behind=" $ahead_behind"
-        fi
+    if counts=$(git -C "$cwd" rev-list --left-right --count "HEAD...@{u}" 2>/dev/null); then
+        read -r ahead behind <<< "$counts"
+        [ "${ahead:-0}" -gt 0 ] 2>/dev/null && ahead_behind="+$ahead"
+        [ "${behind:-0}" -gt 0 ] 2>/dev/null && ahead_behind="${ahead_behind}-$behind"
+        [ -n "$ahead_behind" ] && ahead_behind=" $ahead_behind"
     fi
 
     [ -n "$branch" ] && git_info=" | $branch$dirty$ahead_behind"

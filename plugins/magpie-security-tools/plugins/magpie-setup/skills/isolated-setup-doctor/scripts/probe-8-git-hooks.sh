@@ -27,7 +27,7 @@ if [ -z "$hooks_path" ]; then
   exit 0
 fi
 case "$hooks_path" in
-  "~/"*) hooks_path="$HOME/${hooks_path#\~/}" ;;
+  \~/*) hooks_path="$HOME/${hooks_path#\~/}" ;;
 esac
 
 if ! ls "$hooks_path" >/dev/null 2>&1; then

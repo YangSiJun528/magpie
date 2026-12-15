@@ -199,12 +199,7 @@ absolute_home_lines() {
   local hook_git="env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE"
   for tool in $absolute_home_adapters; do
     entry=$(absolute_home_adapter "$tool") || continue
-    set -- $entry
-    var=$1
-    rel=$2
-    configs=$3
-    marker=$4
-    scope=$5
+    read -r var rel configs marker scope <<< "$entry"
     used=0
     if [ -n "$root" ]; then
       for cfg in $(printf '%s' "$configs" | tr ',' ' '); do
@@ -564,6 +559,8 @@ update_settings() {
     fi
   fi
 
+  # These variables are bound by jq.
+  # shellcheck disable=SC2016
   local jq_prog='
     def add_missing($new): reduce $new[] as $x (.; if index([$x]) then . else . + [$x] end);
     .

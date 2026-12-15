@@ -226,7 +226,10 @@ for candidate in /usr/bin/python3 /usr/local/bin/python3 /opt/homebrew/bin/pytho
   for stdlib in "${stdlibs[@]}"; do
     [ -f "$stdlib/os.py" ] && found=1
     [ -d "$stdlib" ] || continue
-    trusted_path "$stdlib" && trusted_tree "$stdlib" || { ok=0; break; }
+    if ! trusted_path "$stdlib" || ! trusted_tree "$stdlib"; then
+      ok=0
+      break
+    fi
   done
   [ "$ok" = 1 ] && [ "$found" = 1 ] || continue
   # The shared libraries beside the standard library (libpython and friends).
@@ -282,6 +285,7 @@ done
 homes=("$HOME")
 user="$(id -un 2>/dev/null || true)"
 if [[ $user =~ ^[A-Za-z0-9._][A-Za-z0-9._-]*$ ]]; then
+  account_home=
   eval "account_home=~$user"
   [[ $account_home == /* && $account_home != "$HOME" ]] && homes+=("$account_home")
 fi
@@ -318,7 +322,7 @@ write_grants() {
       */../*|*/..|../*|..) forms=("/") ;;
       //*) forms=("/${entry#//}") ;;
       "~") forms=("${homes[@]}") ;;
-      "~/"*) for h in "${homes[@]}"; do forms+=("$h/${entry#\~/}"); done ;;
+      \~/*) for h in "${homes[@]}"; do forms+=("$h/${entry#\~/}"); done ;;
       /*) forms=("$entry" "$base$entry"); for p in ${projects[@]+"${projects[@]}"}; do forms+=("$p$entry"); done ;;
       *) forms=("$base/${entry#./}"); for p in ${projects[@]+"${projects[@]}"}; do forms+=("$p/${entry#./}"); done ;;
     esac
