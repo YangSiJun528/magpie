@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: Apache-2.0
+# https://www.apache.org/licenses/LICENSE-2.0
+---
+name: Measure ShellCheck in prek
+
+on:  # yamllint disable-line rule:truthy
+  push:
+    branches: [bench-shellcheck-016562b67]
+
+permissions:
+  contents: read
+
+jobs:
+  timing:
+    if: github.repository == 'YangSiJun528/magpie'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-slim, ubuntu-latest]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: 016562b6758d4c50182ccfa1e61fdd9bb4256a76
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        env:
+          UV_PYTHON_INSTALL_DIR: ${{ runner.tool_cache }}/uv-python
+        with:
+          enable-cache: false
+      - name: Install prek and prepare the baseline
+        run: |
+          uv python install 3.14
+          uv tool install prek
+          prek --version
+          git log -3 --oneline
+          prek prepare-hooks check-merge-conflict
+      - name: Measure isolated install and paired runs
+        env:
+          MACHINE: ${{ matrix.runner }}
+        shell: bash
+        run: |
+          sh plugins/magpie-setup/launcher/magpie-python -P - <<'PY'
+          import os
+          import statistics
+          import subprocess
+          import time
+
+          machine = os.environ['MACHINE']
+          start = time.perf_counter()
+          subprocess.run(['prek', 'prepare-hooks', 'shellcheck'], check=True)
+          print(f'RESULT {machine} setup={time.perf_counter() - start:.3f}s', flush=True)
+
+          def measure(enabled, flags, expected):
+              cmd = ['prek', 'run', 'check-merge-conflict']
+              if enabled:
+                  cmd.append('shellcheck')
+              start = time.perf_counter()
+              result = subprocess.run([*cmd, '--color', 'never', *flags],
+                                      stdout=subprocess.PIPE, text=True)
+              elapsed = time.perf_counter() - start
+              if result.returncode:
+                  print(result.stdout)
+                  result.check_returncode()
+              if enabled:
+                  line = next(s for s in result.stdout.splitlines() if s.startswith('shellcheck'))
+                  assert expected in line, line
+              return elapsed
+
+          cases = {
+              'docs': ['--files', 'CONTRIBUTING.md'],
+              'one': ['--files', 'tools/spec-loop/loop.sh'],
+              'diff': ['--from-ref', 'HEAD~2', '--to-ref', 'HEAD'],
+              'all': ['--all-files'],
+          }
+          for scope, flags in cases.items():
+              expected = 'Skipped' if scope == 'docs' else 'Passed'
+              samples = []
+              for index in range(5):
+                  order = [False, True] if index % 2 == 0 else [True, False]
+                  times = {key: measure(key, flags, expected) for key in order}
+                  delta = times[True] - times[False]
+                  samples.append(delta)
+                  print(f'{scope} off={times[False]:.3f}s on={times[True]:.3f}s diff={delta:.3f}s', flush=True)
+              print(f'RESULT {machine} {scope} {expected} median={statistics.median(samples):.3f}s', flush=True)
+          PY
