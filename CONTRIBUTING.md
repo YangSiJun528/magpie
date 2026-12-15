@@ -856,6 +856,8 @@ The hook set:
   and skill-evals fixture/README files).
 - **`pre-commit-hooks`** — `end-of-file-fixer`, `trailing-whitespace`,
   `mixed-line-ending`, `check-merge-conflict`, `detect-private-key`.
+- **`shellcheck`** — checks shell scripts across the repository, including executable scripts without a file extension.
+  The hook installs ShellCheck and uses `-x` to follow sourced files outside the diff.
 - **`markdownlint-cli2`** — flags structurally bad markdown
   (broken anchors via MD051, dangling link refs via MD053).
   Style choices are intentionally left alone.

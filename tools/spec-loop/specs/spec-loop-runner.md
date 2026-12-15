@@ -227,8 +227,6 @@ in the same change.
 
 ```bash
 bash -n tools/spec-loop/loop.sh
-shellcheck tools/spec-loop/loop.sh
-shellcheck tools/spec-loop/lib.sh tools/spec-loop/tests/test_runner_fixtures.sh
 uv run --project tools/spec-validator --group dev spec-validate
 bash tools/spec-loop/tests/test_runner_fixtures.sh
 ```

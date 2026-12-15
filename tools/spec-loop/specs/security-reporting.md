@@ -127,7 +127,6 @@ health without navigating the tracker issue-by-issue.
 ```bash
 uv run --directory tools/security-tracker-stats-dashboard --group dev pytest
 bash -n tools/security-tracker-stats-dashboard/run.sh
-shellcheck tools/security-tracker-stats-dashboard/run.sh
 ```
 
 ## Known gaps

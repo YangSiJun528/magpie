@@ -96,9 +96,6 @@ SPEC_LOOP_CLAUDE_ALLOWED_TOOLS=(
     "Bash(git show:*)"
     "Bash(git ls-tree:*)"
     "Bash(git rev-parse:*)"
-    # Shell checks go through shellcheck only: `bash -n` is not safe to allow,
-    # since a later `+n` turns execution back on (`bash -n +n -c …` runs).
-    "Bash(shellcheck:*)"
     "Bash(ls:*)"
     "Bash(date:*)"
 )

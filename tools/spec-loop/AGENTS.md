@@ -40,7 +40,7 @@ uv run --project tools/skill-evals skill-eval tools/skill-evals/evals/<skill-nam
 uv run --project tools/<tool> --group dev pytest
 
 # Shell scripts
-bash -n <script>.sh && shellcheck <script>.sh
+bash -n <script>.sh
 ```
 
 There is no repo-wide test runner; validate the specific surface the
