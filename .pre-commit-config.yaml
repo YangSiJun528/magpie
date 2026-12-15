@@ -160,6 +160,11 @@ repos:
       - id: trailing-whitespace
         name: Remove trailing whitespace at end of line
         exclude: *sandbox_write_denied
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.11.0.1-1
+    hooks:
+      - id: shellcheck
+        args: [-x]
   # markdownlint — catches structurally-bad markdown. Config in
   # `.markdownlint.json` enables only the rules that catch real bugs
   # (broken anchors via MD051, dangling link references via MD053);
