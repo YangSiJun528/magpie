@@ -97,6 +97,11 @@ found by hand. None of them break anything when wrong, which is precisely why
 they need a machine rather than a reviewer: they are numbers and index entries
 a human has to remember to update while thinking about something else.
 
+Run `magpie-python tools/dev/check-doc-sync.py --fix` from the repository root to refresh the [Skill families table](../../README.md#skill-families) alongside the eval counts and index entries.
+The command uses the `family` field in each `SKILL.md` to update stale counts in the Detail column.
+If a family row is missing, duplicated or unreadable, it reports the problem and leaves the root README unchanged.
+Omit `--fix` to check without writing.
+
 ## Declaring pytest inputs
 
 Tests that read repository files declare those inputs in their workspace

@@ -30,6 +30,7 @@ found by hand:
 2. **Per-family skill counts in README.md.** The family table must list every
    live family once, with its "N skills" cell matching the ``family:`` frontmatter.
    Checking coverage catches format changes that make rows unreadable.
+   ``--fix`` updates stale counts in Detail only when the whole table is valid.
 
 3. **Per-mode skill counts in docs/modes.md.** The *Modes at a glance* table's
    Skill-count column against the live ``mode:`` frontmatter. The validator's
@@ -201,6 +202,8 @@ _README_FAMILY_LABEL = re.compile(
     r"|\*\*(?P<slug>[a-z-]+)\*\*"
     r"|\[\*\*(?P<legacy>[a-z-]+)\*\*\]\([^)]+\)",
 )
+# Match the whole claim before editing, including any emphasis around the number or phrase.
+_README_COUNT = re.compile(r"(?:\d+ skills?|\*\*\d+\*\* skills?|\*\*\d+ skills?\*\*)(?=[,)]|$)")
 # Examples and commented-out rows cannot stand in for the published table.
 _README_EXAMPLES = re.compile(
     r"<!--.*?(?:-->|\Z)"
@@ -254,13 +257,32 @@ def _frontmatter(path: Path) -> str:
     return m.group(1) if m else ""
 
 
-def _key_counts(key: str) -> dict[str, int]:
+def _key_counts(key: str, *, errors: list[str] | None = None) -> dict[str, int]:
     """Count live skills by a single-valued frontmatter key (``family``/``mode``)."""
     counts: dict[str, int] = {}
+    sources: dict[Path, Path] = {}
+    # The flat skills tree mirrors the plugins through directory symlinks.
+    # A broken link disappears from the glob, and two links can count one skill twice.
+    if errors is not None:
+        for link in sorted(SKILLS_DIR.iterdir()):
+            if link.is_symlink() and not (link / "SKILL.md").is_file():
+                errors.append(f"{link}: missing SKILL.md behind skill link")
     for skill_md in sorted(SKILLS_DIR.glob("*/SKILL.md")):
-        m = re.search(rf"^{key}:\s*(\S+)\s*$", _frontmatter(skill_md), re.M)
+        if errors is not None:
+            source = skill_md.resolve()
+            if source in sources:
+                errors.append(f"{skill_md}: same skill as {sources[source]}")
+            sources[source] = skill_md
+        metadata = _frontmatter(skill_md)
+        m = re.search(rf"^{key}:\s*(\S+)\s*$", metadata, re.M)
+        if errors is not None and (not m or len(re.findall(rf"^{key}[ \t]*:", metadata, re.M)) != 1):
+            errors.append(f"{skill_md}: expected a single '{key}:' value before fixing counts")
         if m:
             counts[m.group(1)] = counts.get(m.group(1), 0) + 1
+    if errors is not None:
+        for skill_md in sorted(Path("plugins").glob("magpie-*/skills/*/SKILL.md")):
+            if skill_md.resolve() not in sources:
+                errors.append(f"{skill_md}: missing from the skills/ mirror")
     return counts
 
 
@@ -283,8 +305,9 @@ def _table_cells(line: str) -> list[str]:
     return [cell.strip() for cell in re.split(r"(?<!\\)\|", row)]
 
 
-def check_readme_family_counts(errors: list[str]) -> None:
-    live = _key_counts("family")
+def check_readme_family_counts(errors: list[str], fix: bool = False) -> None:
+    before = len(errors)
+    live = _key_counts("family", errors=errors if fix else None)
     if not live:
         errors.append("README.md: no live skill families found to verify the family table")
         return
@@ -293,24 +316,39 @@ def check_readme_family_counts(errors: list[str]) -> None:
         errors.append("README.md: missing — expected a skill family table")
         return
 
-    # Keep line numbers intact and never combine rows from separate tables.
-    text = readme.read_text(encoding="utf-8")
-    text = _README_EXAMPLES.sub(lambda m: "\n" * m[0].count("\n"), text)
-    lines = enumerate(text.splitlines(), 1)
+    if fix and readme.is_symlink():
+        errors.append("README.md: refusing to rewrite a symbolic link")
+        return
+
+    # Keep source offsets for edits, but omit comments and examples when parsing.
+    text = readme.read_text(encoding="utf-8", newline="")
+    original = text.splitlines(keepends=True)
+    masked = _README_EXAMPLES.sub(lambda m: re.sub(r"[^\n]", "\0", m[0]), "\n".join(text.splitlines()))
+    source = masked.splitlines()
+    lines = [line.replace("\0", "") for line in source]
+    headers = []
     in_section = False
-    for _header_line, line in lines:
+    for lineno, line in enumerate(lines, 1):
         if line.startswith("#"):
             in_section = line.rstrip() == "## Skill families"
         if not in_section or "|" not in line or line.expandtabs(4).startswith("    "):
             continue
         header = _table_cells(line)
         if header[0] == "Family" and header[-1] == "Detail":
-            break
-    else:
+            headers.append((lineno, header))
+    if not headers:
         errors.append("README.md: missing Family / Detail table under '## Skill families'")
         return
+    if fix and len(headers) > 1:
+        errors.append("README.md: multiple Family / Detail tables under '## Skill families'")
+        return
 
-    sep_lineno, separator = next(lines, (_header_line + 1, ""))
+    header_line, header = headers[0]
+    if fix and (header.count("Family") != 1 or header.count("Detail") != 1):
+        errors.append(f"README.md:{header_line}: expected one Family column and one Detail column")
+        return
+    rows = enumerate(lines[header_line:], header_line + 1)
+    sep_lineno, separator = next(rows, (header_line + 1, ""))
     columns = _table_cells(separator)
     if len(columns) != len(header) or not all(re.fullmatch(r":?-+:?", c) for c in columns):
         errors.append(f"README.md:{sep_lineno}: expected a matching family table separator")
@@ -318,13 +356,13 @@ def check_readme_family_counts(errors: list[str]) -> None:
 
     by_directory = {FAMILY_DOCS_DIR_OVERRIDES.get(family, family): family for family in live}
     seen: set[str] = set()
-    for lineno, line in lines:
+    for lineno, line in rows:
         if "|" not in line:
             break
         cells = _table_cells(line)
         label = _README_FAMILY_LABEL.fullmatch(cells[0])
         family = None
-        if label:
+        if label and cells[0].count("](") <= 1:
             family = label["slug"] or label["legacy"] or by_directory.get(label["directory"])
         if family not in live:
             errors.append(f"README.md:{lineno}: unrecognized skill family {cells[0]!r}")
@@ -333,19 +371,34 @@ def check_readme_family_counts(errors: list[str]) -> None:
             errors.append(f"README.md:{lineno}: duplicate row for family '{family}'")
         seen.add(family)
         # Read only the Detail column. Purpose can also mention a skill count.
-        detail = re.sub(r"^\*\*(\d+(?: skills?)?)\*\*", r"\1", cells[-1])
-        count = re.match(r"(\d+) skills?(?:[,)]|$)", detail)
+        count = _README_COUNT.match(cells[-1])
         if len(cells) != len(header) or not count:
             errors.append(f"README.md:{lineno}: expected 'N skills' in Detail for family '{family}'")
             continue
-        declared, actual = int(count.group(1)), live[family]
-        if declared != actual:
+        number, unit = count[0].replace("**", "").split()
+        declared, actual = int(number), live[family]
+        if declared == actual:
+            continue
+        if fix:
+            # Map the visible Detail back to the source, past any hidden comments.
+            positions = [i for i, char in enumerate(source[lineno - 1]) if char != "\0"]
+            start = positions[line.rindex(cells[-1])]
+            raw = original[lineno - 1]
+            if not raw.startswith(count[0], start):
+                errors.append(f"README.md:{lineno}: cannot rewrite a count split by a comment")
+                continue
+            noun = "skill" if actual == 1 else "skills"
+            updated = count[0].replace(number, str(actual)).replace(unit, noun)
+            original[lineno - 1] = raw[:start] + updated + raw[start + len(count[0]) :]
+        else:
             errors.append(
                 f"README.md:{lineno}: family '{family}' says {declared} skills; "
                 f"live family: frontmatter has {actual}"
             )
     if missing := live.keys() - seen:
         errors.append(f"README.md: missing from the Family / Detail table: {', '.join(sorted(missing))}")
+    if fix and len(errors) == before and (updated_text := "".join(original)) != text:
+        readme.write_text(updated_text, encoding="utf-8", newline="")
 
 
 def check_modes_glance_counts(errors: list[str]) -> None:
@@ -737,7 +790,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--fix",
         action="store_true",
-        help="rewrite the derivable eval-case counts from the tree, and generate an "
+        help="rewrite README.md skill family counts and eval-case counts from the tree, and generate an "
         "index entry for any eval family that has none. Generated entries are "
         "mechanical; reword them freely — only the numbers are re-derived.",
     )
@@ -749,7 +802,7 @@ def main(argv: list[str] | None = None) -> int:
     total = len(list(SKILLS_DIR.glob("*/SKILL.md")))
     errors: list[str] = []
     check_spec_index(errors)
-    check_readme_family_counts(errors)
+    check_readme_family_counts(errors, fix=args.fix)
     check_modes_glance_counts(errors)
     check_total_counts(errors, total)
     check_family_plugin_counts(errors)

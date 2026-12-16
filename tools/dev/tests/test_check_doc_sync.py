@@ -155,6 +155,120 @@ def test_stale_family_count_is_reported_with_both_numbers(repo: Path) -> None:
     assert "says 2 skills" in errs[0] and "has 3" in errs[0]
 
 
+def test_readme_fix_changes_only_published_detail_counts(repo: Path) -> None:
+    _skill(repo, "a", "issue", "Triage")
+    _skill(repo, "b", "security", "Triage")
+    _skill(repo, "c", "security", "Drafting")
+    table = _FAMILY_TABLE + (
+        r"| [Issues](docs/issue-management/) | opt-in | Triage | 10 skills shipped. \| Notes "
+        "| <!-- 10 skills --> **10** skills, [more](docs/) |\n"
+        "| **security** | opt-in | Triage | Does things. | **1 skill** |"
+    )
+    examples = f"~~~md\n{table}\n~~~\n\n<!--\n{table}\n-->\n\n"
+    fixed = table.replace("**10** skills", "**1** skill").replace("**1 skill**", "**2 skills**")
+    path = repo / "README.md"
+    path.write_bytes((examples + table).replace("\n", "\r\n").encode())
+    expected = (examples + fixed).replace("\n", "\r\n").encode()
+
+    assert _errors(mod.check_readme_family_counts, True) == []
+    assert path.read_bytes() == expected
+    assert _errors(mod.check_readme_family_counts) == []
+    assert _errors(mod.check_readme_family_counts, True) == []
+    assert path.read_bytes() == expected
+
+
+_ISSUE_ROW = "| **issue** | opt-in | Triage | Does things. | 1 skill |\n"
+
+
+@pytest.mark.parametrize(
+    ("rows", "problem"),
+    [
+        ("", "missing"),
+        (_ISSUE_ROW * 2, "duplicate"),
+        (_ISSUE_ROW + _ISSUE_ROW.replace("issue", "unknown"), "unrecognized"),
+        (_ISSUE_ROW.replace("1 skill", "unknown"), "expected 'N skills'"),
+        (_ISSUE_ROW.replace("1 skill", "**1**0 skills, see 10 examples"), "expected 'N skills'"),
+        (_ISSUE_ROW.replace("1 skill", "**10 skill**s"), "expected 'N skills'"),
+        (_ISSUE_ROW.replace("1 skill", "1<!-- note -->0 skills"), "split by a comment"),
+        (
+            _ISSUE_ROW.replace("**issue**", "[A](docs/security/) / [B](docs/issue-management/)"),
+            "unrecognized",
+        ),
+        (_ISSUE_ROW + "\n" + _FAMILY_TABLE + _ISSUE_ROW, "multiple"),
+    ],
+)
+def test_readme_fix_leaves_invalid_tables_intact(repo: Path, rows: str, problem: str) -> None:
+    _skill(repo, "a", "security", "Triage")
+    _skill(repo, "b", "issue", "Triage")
+    _readme_family(repo, "security", 9)
+    path = repo / "README.md"
+    original = path.read_bytes() + rows.encode()
+    path.write_bytes(original)
+    assert any(problem in e for e in _errors(mod.check_readme_family_counts, True))
+    assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize("column", ["Family", "Detail"])
+def test_readme_fix_requires_unambiguous_columns(repo: Path, column: str) -> None:
+    _skill(repo, "a", "security", "Triage")
+    _readme_family(repo, "security", 9)
+    path = repo / "README.md"
+    original = path.read_bytes().replace(b"Purpose", column.encode())
+    path.write_bytes(original)
+    assert _errors(mod.check_readme_family_counts, True)
+    assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    "metadata", ["name: b", "family: security\nfamily: issue", "family: security\nfamily : issue"]
+)
+def test_readme_fix_rejects_ambiguous_skill_metadata(repo: Path, metadata: str) -> None:
+    _skill(repo, "a", "security", "Triage")
+    _skill(repo, "b", "security", "Triage")
+    (repo / "skills/b/SKILL.md").write_text(f"---\n{metadata}\n---\n", encoding="utf-8")
+    _readme_family(repo, "security", 9)
+    path = repo / "README.md"
+    original = path.read_bytes()
+    assert any("skills/b/SKILL.md" in e for e in _errors(mod.check_readme_family_counts, True))
+    assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize("target", ["a", "missing"])
+def test_readme_fix_rejects_duplicate_or_broken_skill_links(repo: Path, target: str) -> None:
+    _skill(repo, "a", "security", "Triage")
+    (repo / "skills/b").symlink_to(target, target_is_directory=True)
+    _readme_family(repo, "security", 9)
+    path = repo / "README.md"
+    original = path.read_bytes()
+    assert any("skills/b" in e for e in _errors(mod.check_readme_family_counts, True))
+    assert path.read_bytes() == original
+
+
+def test_readme_fix_requires_a_mirror_for_each_plugin_skill(repo: Path) -> None:
+    _skill(repo, "a", "security", "Triage")
+    plugin = repo / "plugins/magpie-security/skills/b"
+    plugin.mkdir(parents=True)
+    (plugin / "SKILL.md").write_text("---\nfamily: security\n---\n", encoding="utf-8")
+    _readme_family(repo, "security", 2)
+    path = repo / "README.md"
+    original = path.read_bytes()
+    assert any("plugins/magpie-security/skills/b" in e for e in _errors(mod.check_readme_family_counts, True))
+    assert path.read_bytes() == original
+    (repo / "skills/b").symlink_to(plugin, target_is_directory=True)
+    assert _errors(mod.check_readme_family_counts, True) == []
+
+
+def test_readme_fix_does_not_follow_a_symlink(repo: Path) -> None:
+    _skill(repo, "a", "security", "Triage")
+    _readme_family(repo, "security", 9)
+    path = repo / "README.md"
+    target = path.rename(repo / "other.md")
+    path.symlink_to(target)
+    original = target.read_bytes()
+    assert _errors(mod.check_readme_family_counts, True)
+    assert target.read_bytes() == original
+
+
 @pytest.mark.parametrize(
     ("family", "label", "detail"),
     [
@@ -646,6 +760,23 @@ def test_main_exits_0_on_a_consistent_tree(repo: Path, capsys: pytest.CaptureFix
 
     assert mod.main() == 0
     assert "OK" in capsys.readouterr().out
+
+
+def test_main_fix_updates_both_family_and_eval_counts(repo: Path) -> None:
+    _skill(repo, "a", "security", "Triage")
+    _family_docs(repo, "security", "security")
+    _readme_family(repo, "security", 9)
+    _evals(repo, {"security": {"a": 2}})
+    evals = _eval_family_readme(repo, "security", "## Suites (9 cases total)\n")
+    readme = repo / "README.md"
+    original = readme.read_bytes()
+
+    assert mod.main() == 1
+    assert readme.read_bytes() == original
+    assert mod.main(["--fix"]) == 0
+    assert readme.read_bytes() == original.replace(b"9 skills", b"1 skill")
+    assert evals.read_text() == "## Suites (2 cases total)\n"
+    assert mod.main() == 0
 
 
 # ---------------------------------------------------------------------------
