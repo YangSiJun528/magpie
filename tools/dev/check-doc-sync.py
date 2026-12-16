@@ -27,9 +27,9 @@ found by hand:
    nothing checked, and an index that lists two-thirds of its subject reads
    exactly like one that lists all of it.
 
-2. **Per-family skill counts in README.md.** The family table's "N skills" cell
-   against the live ``family:`` frontmatter. Two cells were wrong: one went
-   stale when three skills landed, the other had been drifting for months.
+2. **Per-family skill counts in README.md.** The family table must list every
+   live family once, with its "N skills" cell matching the ``family:`` frontmatter.
+   Checking coverage catches format changes that make rows unreadable.
 
 3. **Per-mode skill counts in docs/modes.md.** The *Modes at a glance* table's
    Skill-count column against the live ``mode:`` frontmatter. The validator's
@@ -194,9 +194,19 @@ PORTABLE_FORM_ALLOWED = {
 DEV_DIR = Path("tools/dev")
 DEV_SCRIPT_SUFFIXES = (".py", ".sh")
 
-# `| [**security**](docs/security/README.md) | opt-in | … | 15 skills, [`docs/…`] |`
-_README_FAMILY_ROW = re.compile(
-    r"^\|\s*\[?\*\*(?P<family>[a-z-]+)\*\*\]?[^|]*\|.*?\|\s*(?P<count>\d+) skills?[,)]",
+# Display names such as "Skill tools" identify a family through its docs link.
+# Older rows use a bold family slug.
+_README_FAMILY_LABEL = re.compile(
+    r"\[.+\]\((?:\./)?docs/(?P<directory>[a-z-]+)/(?:README\.md)?(?:#[^)]*)?\)"
+    r"|\*\*(?P<slug>[a-z-]+)\*\*"
+    r"|\[\*\*(?P<legacy>[a-z-]+)\*\*\]\([^)]+\)",
+)
+# Examples and commented-out rows cannot stand in for the published table.
+_README_EXAMPLES = re.compile(
+    r"<!--.*?(?:-->|\Z)"
+    r"|^ {0,3}(?P<fence>(?P<mark>[`~])(?P=mark){2,})[^\n]*\n"
+    r".*?(?:^ {0,3}(?P=fence)(?P=mark)*[ \t]*$|\Z)",
+    re.M | re.S,
 )
 # `| **Triage** | *(Agentic Triage)* … | stable (…) | 35 |`
 _MODES_GLANCE_ROW = re.compile(r"^\|\s*\*\*(?P<mode>[A-Za-z ]+?)\*\*\s*\|.*\|\s*(?P<count>\d+)\s*\|\s*$")
@@ -268,24 +278,74 @@ def check_spec_index(errors: list[str]) -> None:
                 )
 
 
+def _table_cells(line: str) -> list[str]:
+    row = line.strip().removeprefix("|").removesuffix("|")
+    return [cell.strip() for cell in re.split(r"(?<!\\)\|", row)]
+
+
 def check_readme_family_counts(errors: list[str]) -> None:
+    live = _key_counts("family")
+    if not live:
+        errors.append("README.md: no live skill families found to verify the family table")
+        return
     readme = Path("README.md")
     if not readme.is_file():
+        errors.append("README.md: missing — expected a skill family table")
         return
-    live = _key_counts("family")
-    for lineno, line in enumerate(readme.read_text(encoding="utf-8").splitlines(), 1):
-        m = _README_FAMILY_ROW.match(line)
-        if not m:
+
+    # Keep line numbers intact and never combine rows from separate tables.
+    text = readme.read_text(encoding="utf-8")
+    text = _README_EXAMPLES.sub(lambda m: "\n" * m[0].count("\n"), text)
+    lines = enumerate(text.splitlines(), 1)
+    in_section = False
+    for _header_line, line in lines:
+        if line.startswith("#"):
+            in_section = line.rstrip() == "## Skill families"
+        if not in_section or "|" not in line or line.expandtabs(4).startswith("    "):
             continue
-        family, declared = m.group("family"), int(m.group("count"))
-        actual = live.get(family)
-        if actual is None:
-            continue  # a table row that is not a skill family
+        header = _table_cells(line)
+        if header[0] == "Family" and header[-1] == "Detail":
+            break
+    else:
+        errors.append("README.md: missing Family / Detail table under '## Skill families'")
+        return
+
+    sep_lineno, separator = next(lines, (_header_line + 1, ""))
+    columns = _table_cells(separator)
+    if len(columns) != len(header) or not all(re.fullmatch(r":?-+:?", c) for c in columns):
+        errors.append(f"README.md:{sep_lineno}: expected a matching family table separator")
+        return
+
+    by_directory = {FAMILY_DOCS_DIR_OVERRIDES.get(family, family): family for family in live}
+    seen: set[str] = set()
+    for lineno, line in lines:
+        if "|" not in line:
+            break
+        cells = _table_cells(line)
+        label = _README_FAMILY_LABEL.fullmatch(cells[0])
+        family = None
+        if label:
+            family = label["slug"] or label["legacy"] or by_directory.get(label["directory"])
+        if family not in live:
+            errors.append(f"README.md:{lineno}: unrecognized skill family {cells[0]!r}")
+            continue
+        if family in seen:
+            errors.append(f"README.md:{lineno}: duplicate row for family '{family}'")
+        seen.add(family)
+        # Read only the Detail column. Purpose can also mention a skill count.
+        detail = re.sub(r"^\*\*(\d+(?: skills?)?)\*\*", r"\1", cells[-1])
+        count = re.match(r"(\d+) skills?(?:[,)]|$)", detail)
+        if len(cells) != len(header) or not count:
+            errors.append(f"README.md:{lineno}: expected 'N skills' in Detail for family '{family}'")
+            continue
+        declared, actual = int(count.group(1)), live[family]
         if declared != actual:
             errors.append(
                 f"README.md:{lineno}: family '{family}' says {declared} skills; "
                 f"live family: frontmatter has {actual}"
             )
+    if missing := live.keys() - seen:
+        errors.append(f"README.md: missing from the Family / Detail table: {', '.join(sorted(missing))}")
 
 
 def check_modes_glance_counts(errors: list[str]) -> None:
@@ -335,7 +395,7 @@ def check_family_plugin_counts(errors: list[str]) -> None:
     """Per-family marketplace-plugin tables against the live family frontmatter.
 
     Distinct from :func:`check_readme_family_counts`: that one reads README's
-    family table, keyed on ``**family**`` with an "N skills" cell. These tables
+    family table, keyed on the docs directory with an "N skills" cell. These tables
     are keyed on the *plugin* name (``magpie-<family>``) and carry a bare
     integer, so neither of the existing patterns matches them.
     """

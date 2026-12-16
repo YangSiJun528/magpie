@@ -127,10 +127,12 @@ def test_index_files_are_not_themselves_specs(repo: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
+_FAMILY_TABLE = "## Skill families\n\n| Family | Type | Modes | Purpose | Detail |\n|---|---|---|---|---|\n"
+
+
 def _readme_family(repo: Path, family: str, declared: int) -> None:
     (repo / "README.md").write_text(
-        "| Family | Type | Modes | Purpose | Detail |\n|---|---|---|---|---|\n"
-        f"| [**{family}**](docs/{family}/README.md) | opt-in | Triage | Does things. "
+        _FAMILY_TABLE + f"| [**{family}**](docs/{family}/README.md) | opt-in | Triage | Does things. "
         f"| {declared} skills, [`docs/{family}/`](docs/{family}/) |\n",
         encoding="utf-8",
     )
@@ -153,12 +155,96 @@ def test_stale_family_count_is_reported_with_both_numbers(repo: Path) -> None:
     assert "says 2 skills" in errs[0] and "has 3" in errs[0]
 
 
-def test_table_row_that_is_not_a_family_is_ignored(repo: Path) -> None:
-    """The table carries rows whose bolded cell names no skill family. Those
-    must not be read as a family with a wrong count."""
-    _skill(repo, "a", "security", "Triage")
-    _readme_family(repo, "not-a-family", 99)
+@pytest.mark.parametrize(
+    ("family", "label", "detail"),
+    [
+        ("utilities", "[**Skill tools**](docs/utilities/README.md)", "2 skills |"),
+        ("pr-management", "[**Pull requests**](docs/pr-management/README.md)", "2 skills, [more](docs/) |"),
+        ("issue", "[**Issues**](docs/issue-management/README.md)", "2 skills, [more](docs/) |"),
+        ("security", "[**Security reports**](./docs/security/README.md#overview)", "2 skills |"),
+        ("security", "[**security**](docs/security/)", "2 skills, [more](docs/)"),
+        ("security", "[**security**](docs/security.md)", "2 skills |"),
+        ("security", "**security**", "2 skills, [more](docs/) |"),
+        ("utilities", "[Renamed](docs/utilities/)", "**2** skills |"),
+        ("utilities", "[Renamed](docs/utilities/)", "**2 skills** |"),
+    ],
+)
+def test_readme_family_count_with_display_labels(repo: Path, family: str, label: str, detail: str) -> None:
+    _skill(repo, "a", family, "Triage")
+    (repo / "README.md").write_text(
+        _FAMILY_TABLE + f"| {label} | opt-in | Triage | Does things. | {detail}\n", encoding="utf-8"
+    )
+    errs = _errors(mod.check_readme_family_counts)
+    assert len(errs) == 1
+    assert f"family '{family}' says 2 skills" in errs[0]
+    _skill(repo, "b", family, "Triage")
     assert _errors(mod.check_readme_family_counts) == []
+
+
+def test_only_the_published_family_table_counts(repo: Path) -> None:
+    _skill(repo, "a", "security", "Triage")
+    _readme_family(repo, "security", 1)
+    path = repo / "README.md"
+    table = path.read_text(encoding="utf-8")
+    other = "\n## Other\n\n| Family | Detail |\n|---|---|\n| **security** | 1 skill |\n"
+    examples = f"~~~md\n{table}~~~~\n\n<!--\n{table}-->\n\n"
+    path.write_text(examples + table + other, encoding="utf-8")
+    assert _errors(mod.check_readme_family_counts) == []
+    path.write_text(examples + _FAMILY_TABLE + other, encoding="utf-8")
+    assert any("missing" in e and "security" in e for e in _errors(mod.check_readme_family_counts))
+
+
+def test_indented_example_cannot_hide_a_stale_family_count(repo: Path) -> None:
+    _skill(repo, "a", "security", "Triage")
+    _readme_family(repo, "security", 1)
+    path = repo / "README.md"
+    title, table = path.read_text(encoding="utf-8").split("\n\n")
+    example = "\n".join("    " + line for line in table.splitlines())
+    path.write_text(f"{title}\n\n{example}\n\n" + table.replace("1 skills", "2 skills"), encoding="utf-8")
+    assert any("says 2 skills" in e for e in _errors(mod.check_readme_family_counts))
+
+
+@pytest.mark.parametrize("separator", ["", "|---|---|\n"])
+def test_readme_family_table_requires_a_matching_separator(repo: Path, separator: str) -> None:
+    _skill(repo, "a", "security", "Triage")
+    _readme_family(repo, "security", 1)
+    path = repo / "README.md"
+    broken = path.read_text(encoding="utf-8").replace("|---|---|---|---|---|\n", separator)
+    path.write_text(broken, encoding="utf-8")
+    assert any("separator" in e for e in _errors(mod.check_readme_family_counts))
+
+
+def test_no_family_metadata_cannot_pass_a_populated_table(repo: Path) -> None:
+    _readme_family(repo, "security", 1)
+    assert any("no live skill families" in e for e in _errors(mod.check_readme_family_counts))
+
+
+def test_readme_requires_every_live_family_once(repo: Path) -> None:
+    _skill(repo, "a", "security", "Triage")
+    _skill(repo, "b", "issue", "Triage")
+    row = "| **security** | opt-in | Triage | Does things. | 1 skill |\n"
+    (repo / "README.md").write_text(_FAMILY_TABLE + row + row.lstrip("| "), encoding="utf-8")
+    errors = _errors(mod.check_readme_family_counts)
+    assert any("duplicate" in e and "security" in e for e in errors)
+    assert any("missing" in e and "issue" in e for e in errors)
+
+
+@pytest.mark.parametrize(
+    ("readme", "problem"),
+    [
+        (None, "missing"),
+        ("# No family table\n", "missing"),
+        (_FAMILY_TABLE, "missing"),
+        (_FAMILY_TABLE + "| [**security** | opt-in | Triage | Does things. | 1 skill |\n", "unrecognized"),
+        (_FAMILY_TABLE + "| [New](docs/unknown/) | opt-in | Triage | Does things. | 1 skill |\n", "unknown"),
+        (_FAMILY_TABLE + "| **security** | opt-in | Triage | 1 skill | unknown |\n", "expected 'N skills'"),
+    ],
+)
+def test_unreadable_family_counts_cannot_pass(repo: Path, readme: str | None, problem: str) -> None:
+    _skill(repo, "a", "security", "Triage")
+    if readme is not None:
+        (repo / "README.md").write_text(readme, encoding="utf-8")
+    assert any("README.md" in e and problem in e for e in _errors(mod.check_readme_family_counts))
 
 
 # ---------------------------------------------------------------------------
