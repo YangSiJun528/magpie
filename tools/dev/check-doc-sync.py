@@ -228,8 +228,9 @@ _MARKETPLACE_ADD = re.compile(
 # `[ \t]*$` rather than `\s*$`: with re.M, `\s` matches the newline too, so a
 # rewrite would swallow the blank line the table below needs (MD058).
 _EVAL_SUITES_HEADING = re.compile(r"^## Suites \((?P<count>\d+) cases? total\)[ \t]*$", re.M)
-# `| preflight-floor | preflight-block.md § Pre-flight | 7 | at floor (silent), … |`
-_EVAL_SUITE_ROW = re.compile(r"^\|\s*(?P<suite>[a-z0-9][a-z0-9.-]*)\s*\|[^|]*\|\s*(?P<count>\d+)\s*\|", re.M)
+# Markdown table separator, with optional outer pipes and column alignment markers.
+_EVAL_TABLE_SEPARATOR = re.compile(r"\s*\|?\s*:?-+:?(?:\s*\|\s*:?-+:?)+\s*\|?\s*")
+_EVAL_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 # `- **setup** — 56 cases across 13 steps (…)`. The separator is an em dash on
 # every line but one, which uses a colon; both are accepted rather than
 # rewritten, because the wording is prose and only the numbers are derived.
@@ -571,6 +572,90 @@ def _eval_counts() -> dict[str, dict[str, int]]:
     return tree
 
 
+def _suite_columns(header: list[str]) -> tuple[int, int] | None:
+    """Find an unambiguous suite identifier and its case count."""
+    # A run history may record how many cases ran on that date.
+    if header.count("Cases") != 1 or {"Date", "Runs"}.intersection(header):
+        return None
+    identifiers = {"Suite", "Suite dir", "Step dir", "Directory", "Eval"}
+    keys = [i for i, name in enumerate(header) if name in identifiers]
+    # Step can be a directory itself, a description beside an explicit
+    # directory, or a step number paired with a human-readable Name.
+    if not keys and "Name" not in header and header.count("Step") == 1 and header[0] == "Step":
+        keys = [0]
+    if len(keys) != 1:
+        return None
+    return keys[0], header.index("Cases")
+
+
+def _check_suite_rows(text: str, readme: Path, suites: dict[str, int], errors: list[str], fix: bool) -> str:
+    """Check only the Cases cell of each row that names a suite on disk."""
+    lines = text.splitlines(keepends=True)
+    fence = ""
+    in_comment = False
+    width = 0
+    columns = None
+    for i, line in enumerate(lines):
+        marker = _EVAL_FENCE.match(line)
+        if fence:
+            if marker and marker[1].startswith(fence) and not marker[2].strip():
+                fence = ""
+            continue
+        if not in_comment and line[:4].expandtabs(4).startswith("    "):
+            width = 0
+            continue
+        # A backtick in the info string makes this inline code, not a fence.
+        if not in_comment and marker and (marker[1][0] == "~" or "`" not in marker[2]):
+            fence = marker[1]
+            width = 0
+            continue
+        # A comment can start after prose or another complete comment.
+        if in_comment or "<!--" in line:
+            visible = re.sub(r"`[^`]*`", "", line)
+            opened = visible.rfind("<!--") > visible.rfind("-->")
+            if in_comment or opened:
+                in_comment = opened or "-->" not in visible
+                width = 0
+                continue
+        if "|" not in line:
+            width = 0
+            continue
+        cells = re.split(r"(?<!\\)\|", line)
+        first = 0 if cells[0].strip() else 1  # Markdown allows an optional leading pipe.
+        size = len(cells) - first - int(not cells[-1].strip())
+        if i + 1 < len(lines) and _EVAL_TABLE_SEPARATOR.fullmatch(lines[i + 1]):
+            width = lines[i + 1].strip().strip("|").count("|") + 1
+            header = [cell.strip() for cell in cells[first : first + size]]
+            columns = _suite_columns(header) if size == width else None
+            continue
+        if width:
+            if columns is None or size != width:
+                continue
+            key, cases = columns
+            suite = cells[first + key].strip()
+            if suite.startswith("`") and suite.endswith("`"):
+                suite = suite[1:-1]
+            suite = suite.removesuffix("/")
+            column = first + cases
+        else:
+            # Standalone rows in the original format: | suite | step | count |
+            if not line.startswith("|") or len(cells) < 5:
+                continue
+            suite = cells[1].strip()
+            column = 3
+        if suite not in suites:
+            continue
+        count = cells[column].strip()
+        if not count.isdecimal() or int(count) == suites[suite]:
+            continue
+        if fix:
+            cells[column] = cells[column].replace(count, str(suites[suite]))
+            lines[i] = "|".join(cells)
+        else:
+            errors.append(f"{readme}: suite '{suite}' declares {count} cases, {suites[suite]} on disk")
+    return "".join(lines)
+
+
 def check_eval_counts(errors: list[str], fix: bool = False) -> None:
     """Declared eval-case counts against the cases on disk.
 
@@ -603,18 +688,7 @@ def check_eval_counts(errors: list[str], fix: bool = False) -> None:
             else:
                 errors.append(f"{readme}: heading says {m.group('count')} cases, {total} on disk")
 
-        for row in _EVAL_SUITE_ROW.finditer(text):
-            suite, declared = row.group("suite"), int(row.group("count"))
-            if suite not in suites:
-                continue
-            if declared != suites[suite]:
-                if fix:
-                    fixed = row.group(0).replace(f"| {declared} |", f"| {suites[suite]} |", 1)
-                    text = text.replace(row.group(0), fixed, 1)
-                else:
-                    errors.append(
-                        f"{readme}: suite '{suite}' declares {declared} cases, {suites[suite]} on disk"
-                    )
+        text = _check_suite_rows(text, readme, suites, errors, fix)
 
         if fix and text != original:
             readme.write_text(text, encoding="utf-8")

@@ -637,10 +637,106 @@ def test_eval_counts_flags_stale_total(repo: Path) -> None:
 
 def test_eval_counts_flags_stale_suite_row(repo: Path) -> None:
     _evals(repo, {"setup": {"alpha": 2, "beta": 3}})
-    _eval_family_readme(repo, "setup", "## Suites (5 cases total)\n\n| alpha | x | 9 |\n| beta | x | 3 |\n")
+    _eval_family_readme(
+        repo,
+        "setup",
+        "## Suites (5 cases total)\n\n| removed | x | 7 |\n| alpha | x | 9 |\n| beta | x | 3 |\n",
+    )
     _eval_index(repo, "- **setup** — 5 cases across 2 steps (alpha, beta)\n")
     errs = _errors(mod.check_eval_counts)
     assert any("suite 'alpha' declares 9 cases, 2 on disk" in e for e in errs)
+
+
+def test_eval_counts_fix_targets_only_the_cases_column(repo: Path) -> None:
+    _evals(repo, {"setup": {"alpha": 2, "beta": 3}})
+    text = (
+        "| Suite dir | Description | Cases |\n|---|---|---|\n"
+        "| `alpha` | 9 |  9 |\n\n"
+        "| Step | Cases | What is tested |\n|---|---|---|\n"
+        "| `beta` |8| 8 |\n\n"
+        "Suite | Date | Runs\n---|---|---\n"
+        "| `alpha` | 2026-01-01 | 9 |\n"
+    )
+    readme = _eval_family_readme(repo, "setup", text)
+    errors = _errors(mod.check_eval_counts)
+    assert len(errors) == 2
+    assert "suite 'alpha' declares 9 cases, 2 on disk" in errors[0]
+    assert "suite 'beta' declares 8 cases, 3 on disk" in errors[1]
+    expected = text.replace("|  9 |", "|  2 |").replace("|8|", "|3|")
+    for _ in range(2):
+        assert _errors(mod.check_eval_counts, True) == []
+        assert readme.read_text(encoding="utf-8") == expected
+    assert _errors(mod.check_eval_counts) == []
+
+
+@pytest.mark.parametrize(
+    ("header", "row"),
+    [
+        ("Step | Directory | Cases", r"beta \| 9 | `alpha/` | {}"),
+        ("Step | Eval | Cases", "beta | `alpha` | {}"),
+        ("Step dir | Cases | Notes", "alpha/ | {} | 9"),
+        ("Suite | Step | Cases", "alpha | beta | {}"),
+        ("Cases | Suite | Notes", "{} | alpha | 9"),
+    ],
+)
+def test_eval_counts_resolve_suite_by_header(repo: Path, header: str, row: str) -> None:
+    _evals(repo, {"setup": {"alpha": 2, "beta": 3}})
+    text = f"{header}\n:---|:---:|---:\n| {row} |\n"
+    readme = _eval_family_readme(repo, "setup", text.format(9))
+    errors = _errors(mod.check_eval_counts)
+    assert len(errors) == 1
+    assert "suite 'alpha' declares 9 cases, 2 on disk" in errors[0]
+    for _ in range(2):
+        assert _errors(mod.check_eval_counts, True) == []
+        assert readme.read_text(encoding="utf-8") == text.format(2)
+    assert _errors(mod.check_eval_counts) == []
+
+
+@pytest.mark.parametrize(
+    "table",
+    [
+        "| Step | Name | Cases |\n|---|---|---|\n| alpha | beta | 9 |",
+        "| Step | Eval | Cases |\n|---|---|---|\n| alpha | gone | 9 |",
+        "| Suite | Directory | Cases |\n|---|---|---|\n| alpha | beta | 9 |",
+        "| Suite | Cases | Cases |\n|---|---|---|\n| alpha | 9 | 9 |",
+        "| Subject | Date | Cases |\n|---|---|---|\n| alpha | x | 9 |",
+        "| Suite | Date | Runs |\n|---|---|---|\n| alpha | x | 9 |",
+        "| Suite | Date | Cases |\n|---|---|---|\n| alpha | 2026-01-01 | 9 |",
+        "| Suite | Step | Cases |\n|---|---|\n| alpha | x | 9 |",
+        "| Suite | Step | Cases |\n|---|---|---|\n| alpha | x | 9 | 8 |",
+        "| Suite | Step | Cases |\n|---|---|---|\n| alpha | x | 9 cases |",
+        "````markdown\n```\n| Suite | Cases |\n|---|---|\n| alpha | 9 |\n````",
+        "~~~\n| alpha | x | 9 |\n~~~",
+    ],
+)
+def test_eval_counts_skip_unrelated_or_ambiguous_rows(repo: Path, table: str) -> None:
+    _evals(repo, {"setup": {"alpha": 2, "beta": 3}})
+    readme = _eval_family_readme(repo, "setup", table)
+    assert _errors(mod.check_eval_counts) == []
+    assert _errors(mod.check_eval_counts, True) == []
+    assert readme.read_text(encoding="utf-8") == table
+
+
+@pytest.mark.parametrize(
+    ("indent", "start", "end"),
+    [
+        ("    ", "", ""),
+        ("\t", "", ""),
+        ("", "<!--", "-->"),
+        ("", "<!--\n~~~", "-->"),
+        ("", "Example <!--", "-->"),
+        ("", "<!-- note --> <!--", "-->"),
+    ],
+)
+def test_eval_counts_skip_examples_then_resume(repo: Path, indent: str, start: str, end: str) -> None:
+    _evals(repo, {"setup": {"alpha": 2}})
+    table = "| Suite | Cases |\n|---|---|\n| alpha | 9 |\n"
+    example = start + "\n" + "".join(indent + line for line in table.splitlines(keepends=True)) + end + "\n\n"
+    example += "```table```\n\n"
+    readme = _eval_family_readme(repo, "setup", example + table)
+    assert len(_errors(mod.check_eval_counts)) == 1
+    assert _errors(mod.check_eval_counts, True) == []
+    assert readme.read_text(encoding="utf-8") == example + table.replace("9", "2")
 
 
 def test_eval_counts_flags_stale_index_line(repo: Path) -> None:
