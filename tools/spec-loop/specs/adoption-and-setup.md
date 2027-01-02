@@ -553,7 +553,12 @@ committed version with drift detection.
   Conflicting supported IDs at the highest matching tier yield `unknown` with source `ambiguous`.
   Only then include `candidates`, a sorted list of the distinct supported IDs at that tier.
   Never expose raw marker values.
-  Validate a previous result with `--validate-result STATUS` and its unmodified stdout on stdin.
+  With `--project-root`, also return `supported_harnesses` (recognised runtime IDs) and
+  `registered_targets` (project skill targets wired to the setup bootstrap or detector).
+  Keep the lists even for an unknown runtime.
+  Shared snapshot links record registration without verifying the external destination.
+  Return an empty target list for no registrations and `null` for an inaccessible project.
+  Validate a previous result with `--validate-result STATUS` and its unmodified stdout on stdin, keeping the original report mode.
   Reject missing, extra or duplicate fields and invalid value combinations.
   A failed helper or malformed response yields only `{"harness":"unknown","source":"invalid"}`.
   Never infer a default from registrations, the model, installed software or documentation.
