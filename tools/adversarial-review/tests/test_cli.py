@@ -78,6 +78,30 @@ def _project(tmp_path: Path) -> Path:
     return root
 
 
+@pytest.mark.parametrize(
+    "markers",
+    [
+        {"PI_SESSION_ID": "p", "CODEX_THREAD_ID": "c"},
+        {"AI_AGENT": "codex", "AGENT": "pi"},
+        {"AI_AGENT": "claude-code", "CLAUDECODE": "1", "KIRO_SESSION_ID": "k"},
+    ],
+)
+def test_conflicting_markers_require_an_explicit_self(markers, stub_bin, git_repo, capsys):
+    bin_dir, make = stub_bin
+    make("pi", """print('{"findings": []}')""")
+    assert main(["detect"], env={**markers, "PATH": ""}) == 0
+    assert json.loads(capsys.readouterr().out)["self"] is None
+
+    repo = str(git_repo)
+    args = ["run", "--project-root", repo, "--repo-dir", repo, "--base", "main", "--reviewers", "pi"]
+    env = {**markers, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+    assert main(args, env=env) == 2
+    assert "--self" in capsys.readouterr().err
+    for override, status in [("pi", "skipped"), ("none", "ok")]:
+        assert main([*args, "--self", override], env=env) == 0
+        assert json.loads(capsys.readouterr().out)["reviewers"][0]["status"] == status
+
+
 def test_run_end_to_end(stub_bin, git_repo, tmp_path, capsys):
     bin_dir, make = stub_bin
     ran = tmp_path / "ran"
@@ -85,7 +109,7 @@ def test_run_end_to_end(stub_bin, git_repo, tmp_path, capsys):
     _stubs(make, ran)
     body = tmp_path / "body.md"
     body.write_text("Return 2.", encoding="utf-8")
-    env = {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "CLAUDECODE": "1"}
+    env = {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "CLAUDECODE": "1", "AI_AGENT": "claude-code"}
     code = main(
         [
             "run",
